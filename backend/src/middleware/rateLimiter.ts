@@ -18,3 +18,60 @@ export const submissionLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many submission attempts. Please slow down." },
 });
+
+/** Phase 3E-1 review action (PATCH /api/submissions/manage/:id/review).
+ *  Authenticated owner/admin only, but a lecturer working through a queue
+ *  can legitimately review many submissions in a minute — 120/min/IP is
+ *  far above human pace while still capping a scripted abuse loop. */
+export const reviewLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many review actions. Please slow down." },
+});
+
+/** Phase 3E-1 cron endpoints (deadline reminders + notification dispatch).
+ *  Both require the cron secret; this caps secret-guessing and accidental
+ *  pinger loops at 30/min/IP, far above an hourly scheduler. */
+export const cronLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many cron calls. Please slow down." },
+});
+
+/** Public form page reads (GET /api/forms/:slug). Generous — a whole
+ *  class behind one school NAT IP may open the link at once — while still
+ *  capping slug-scraping loops: 300 requests/min/IP. */
+export const publicReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Please slow down." },
+});
+
+/** Auth bootstrap/profile calls: 60 requests/min/IP, far above a real
+ *  sign-in flow, caps account-provisioning abuse loops. */
+export const authLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Please slow down." },
+});
+
+/** Dedicated limit for the public receipt lookup (GET /api/submissions/:id/receipt).
+ *  The route requires a submission UUID + matching reference number, so
+ *  enumeration is already hard; this caps scripted probing per IP while
+ *  staying far above any legitimate use (a submitter re-opening their
+ *  receipt, a lecturer checking a link). Added in Phase 3E-0. */
+export const receiptLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many receipt lookups. Please slow down." },
+});

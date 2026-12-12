@@ -7,10 +7,11 @@ import { Button } from "../../components/ui/Button.js";
 import { EmptyState } from "../../components/EmptyState.js";
 import { SkeletonRows } from "../../components/ui/Skeleton.js";
 import { Table, THead, Th, TBody, Tr, Td } from "../../components/ui/Table.js";
-import { SubmissionStatusBadge } from "../../components/ui/Badge.js";
+import { ReviewStatusBadge, SubmissionStatusBadge } from "../../components/ui/Badge.js";
+import { REVIEW_FILTERS } from "../../lib/review.js";
 import { useToast } from "../../contexts/ToastContext.js";
 import { api } from "../../lib/api.js";
-import type { FormDetail, SubmissionSummary } from "../../types/domain.js";
+import type { FormDetail, ReviewCounts, SubmissionSummary } from "../../types/domain.js";
 
 const PAGE_SIZE = 25;
 
@@ -22,6 +23,8 @@ export default function FormSubmissions() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
+  const [reviewFilter, setReviewFilter] = useState("all");
+  const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(null);
   const [exporting, setExporting] = useState<"csv" | "zip" | null>(null);
 
   useEffect(() => {
@@ -34,23 +37,27 @@ export default function FormSubmissions() {
 
   useEffect(() => {
     setPage(1);
-  }, [query]);
+  }, [query, reviewFilter]);
 
   useEffect(() => {
     if (!id) return;
     const params = new URLSearchParams({ form_id: id, page: String(page), page_size: String(PAGE_SIZE) });
     if (query) params.set("q", query);
+    if (reviewFilter !== "all") params.set("review_status", reviewFilter);
     api
-      .get<{ submissions: SubmissionSummary[]; total: number }>(`/submissions/manage?${params}`)
+      .get<{ submissions: SubmissionSummary[]; total: number; review_counts?: ReviewCounts }>(
+        `/submissions/manage?${params}`
+      )
       .then((res) => {
         setSubmissions(res.submissions);
         setTotal(res.total);
+        if (res.review_counts) setReviewCounts(res.review_counts);
       })
       .catch(() => {
         setSubmissions([]);
         toast.show("Couldn't load submissions.", "error");
       });
-  }, [id, query, page]);
+  }, [id, query, page, reviewFilter]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -111,13 +118,40 @@ export default function FormSubmissions() {
           </div>
         </div>
 
+        <div className="flex items-center gap-2 flex-wrap mb-5" role="group" aria-label="Filter by review status">
+          {REVIEW_FILTERS.map((filter) => {
+            const count = reviewCounts?.[filter.value as keyof ReviewCounts];
+            const active = reviewFilter === filter.value;
+            return (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setReviewFilter(filter.value)}
+                className={
+                  active
+                    ? "text-sm font-semibold px-3 py-1.5 rounded-full bg-primary-500 text-white transition-colors"
+                    : "text-sm font-medium px-3 py-1.5 rounded-full border border-slate-200 text-ink-600 hover:border-slate-300 hover:text-ink-900 transition-colors"
+                }
+              >
+                {filter.label}
+                {count !== undefined && <span className={active ? "text-white/80" : "text-ink-400"}> · {count}</span>}
+              </button>
+            );
+          })}
+        </div>
+
         {submissions === null ? (
           <SkeletonRows count={4} height="h-12" />
         ) : submissions.length === 0 ? (
           <EmptyState
             icon={<Search size={20} />}
-            title="No submissions yet"
-            description="Once submitters use your link, their responses will show up here in real time."
+            title={query || reviewFilter !== "all" ? "No submissions match" : "No submissions yet"}
+            description={
+              query || reviewFilter !== "all"
+                ? "Try a different search or review filter."
+                : "Once submitters use your link, their responses will show up here in real time."
+            }
           />
         ) : (
           <>
@@ -139,6 +173,7 @@ export default function FormSubmissions() {
                     <Td>{s.submitter_email ?? "—"}</Td>
                     <Td>{new Date(s.submitted_at).toLocaleString()}</Td>
                     <Td><SubmissionStatusBadge status={s.status} /></Td>
+                    <Td><ReviewStatusBadge status={s.review_status} /></Td>
                   </Tr>
                 ))}
               </TBody>

@@ -55,6 +55,45 @@ export async function assertIsWorkspaceOwnerRole(ownerId: string, workspaceId: s
   }
 }
 
+/** The caller's role in a workspace, or null when they are not a member. */
+export async function getWorkspaceRole(
+  ownerId: string,
+  workspaceId: string
+): Promise<"owner" | "admin" | "member" | null> {
+  const { data, error } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (error) throw new AppError(error.message, 500);
+  return (data?.role as "owner" | "admin" | "member" | undefined) ?? null;
+}
+
+/**
+ * Phase 3E-1 (D1): reviewing is restricted to workspace owner/admin roles.
+ * A plain member can still view submissions (existing manage access), but
+ * cannot decide them. Non-members get 404 so the submission's existence
+ * is not leaked; members without the role get an honest 403.
+ * The apply_review database function repeats this check inside its
+ * transaction — this API-layer check runs first for clean HTTP errors.
+ */
+export async function assertCanReviewSubmission(ownerId: string, submissionId: string) {
+  const { data: submission, error } = await supabase
+    .from("submissions")
+    .select("*")
+    .eq("id", submissionId)
+    .maybeSingle();
+  if (error) throw new AppError(error.message, 500);
+  if (!submission) throw new AppError("Not found", 404);
+  const role = await getWorkspaceRole(ownerId, submission.workspace_id);
+  if (!role) throw new AppError("Not found", 404);
+  if (role !== "owner" && role !== "admin") {
+    throw new AppError("Only workspace owners and admins can review submissions.", 403);
+  }
+  return submission;
+}
+
 /** Fetches a form by ID and verifies the caller's workspace owns it, throwing 404 otherwise. */
 export async function getOwnedForm(ownerId: string, formId: string) {
   const { data: form, error } = await supabase.from("forms").select("*").eq("id", formId).maybeSingle();

@@ -45,3 +45,34 @@ const SUBMISSION_STATUS_LABEL: Record<string, string> = {
 export function SubmissionStatusBadge({ status }: { status: string }) {
   return <Badge tone={SUBMISSION_STATUS_TONE[status] ?? "neutral"}>{SUBMISSION_STATUS_LABEL[status] ?? status}</Badge>;
 }
+
+const REVIEW_STATUS_TONE: Record<string, Tone> = {
+  pending: "info",
+  reviewed: "success",
+  needs_correction: "warning",
+  rejected: "danger",
+};
+const REVIEW_STATUS_LABEL: Record<string, string> = {
+  pending: "Pending review",
+  reviewed: "Reviewed",
+  needs_correction: "Needs correction",
+  rejected: "Rejected",
+};
+
+/**
+ * Phase 3E-1 review badge, distinct from the legacy submission status.
+ * Legacy rows (null, from before reviews existed) show a plain dash in
+ * lists; pass showLegacyLabel on the detail page for the full wording.
+ */
+export function ReviewStatusBadge({
+  status,
+  showLegacyLabel = false,
+}: {
+  status: string | null | undefined;
+  showLegacyLabel?: boolean;
+}) {
+  if (!status) {
+    return showLegacyLabel ? <Badge tone="neutral">Not reviewed yet</Badge> : <span className="text-ink-400">—</span>;
+  }
+  return <Badge tone={REVIEW_STATUS_TONE[status] ?? "neutral"}>{REVIEW_STATUS_LABEL[status] ?? status}</Badge>;
+}

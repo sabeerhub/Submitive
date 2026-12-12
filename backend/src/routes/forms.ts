@@ -7,6 +7,7 @@ import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getDeadlineState } from "../services/deadlineEngine.js";
 import { assertOwnerHasWorkspace, getOwnedForm } from "../services/authorization.js";
+import { publicReadLimiter } from "../middleware/rateLimiter.js";
 
 export const formsRouter = Router();
 
@@ -172,6 +173,7 @@ formsRouter.patch(
 // against; the only gate here is the form's own deadline state.
 formsRouter.get(
   "/:slug",
+  publicReadLimiter,
   asyncHandler(async (req, res) => {
     const { data: form, error } = await supabase
       .from("forms")

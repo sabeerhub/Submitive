@@ -5,12 +5,14 @@ import { stringify } from "csv-stringify/sync";
 import archiver from "archiver";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { supabase, createSignedUploadUrl, createSignedDownloadUrl, downloadFileBuffer, incrementWorkspaceStorage } from "../config/supabase.js";
+import { supabase, createSignedUploadUrl, createSignedDownloadUrl, downloadFileBuffer, getStoredFileMetadata } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { assertFormIsOpen } from "../services/deadlineEngine.js";
-import { submissionLimiter } from "../middleware/rateLimiter.js";
+import { receiptLimiter, reviewLimiter, submissionLimiter } from "../middleware/rateLimiter.js";
+import { neutralizeCsvRows } from "../utils/csvSafety.js";
 import { sendSubmissionConfirmation, sendOwnerNewSubmissionNotice } from "../services/email.js";
-import { assertOwnerHasWorkspace, getOwnedSubmission } from "../services/authorization.js";
+import { assertCanReviewSubmission, assertOwnerHasWorkspace, getOwnedSubmission } from "../services/authorization.js";
+import { REVIEW_STATUSES, mapReviewRpcError, parseIdempotencyKey, parseReviewInput } from "../services/review.js";
 
 export const submissionsRouter = Router();
 
@@ -278,7 +280,24 @@ submissionsRouter.post(
     const form = (submission as any).forms;
     assertFormIsOpen(form);
 
-    const ext = body.filename.split(".").pop()?.toLowerCase() ?? "";
+    // Phase 3E-0: never let a client-supplied filename shape the storage
+    // path. Strip any directory components so `../` or nested paths in the
+    // filename cannot escape this submission's own folder.
+    const safeFilename = body.filename.split(/[\\/]/).pop()?.trim() ?? "";
+    // Phase 3E-1 (D7): never issue a path the register step would reject —
+    // percent signs and control characters are banned from storage paths
+    // so encoded-traversal sequences can never reach storage at all.
+    if (
+      !safeFilename ||
+      safeFilename === "." ||
+      safeFilename === ".." ||
+      safeFilename.includes("%") ||
+      /[\u0000-\u001f\u007f]/.test(safeFilename)
+    ) {
+      throw new AppError("Invalid file name.", 422);
+    }
+
+    const ext = safeFilename.split(".").pop()?.toLowerCase() ?? "";
     if (!form.allowed_file_types.includes(ext)) {
       throw new AppError(`File type .${ext} is not allowed for this submission.`, 422);
     }
@@ -294,7 +313,7 @@ submissionsRouter.post(
       throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
     }
 
-    const path = `${submission.workspace_id}/${submission.form_id}/${submissionId}/${Date.now()}-${body.filename}`;
+    const path = `${submission.workspace_id}/${submission.form_id}/${submissionId}/${Date.now()}-${safeFilename}`;
     const signed = await createSignedUploadUrl(path);
 
     res.json({ signed_url: signed.signedUrl, token: signed.token, path });
@@ -305,11 +324,30 @@ const registerFileSchema = z.object({
   field_id: z.string().uuid().optional(),
   path: z.string().min(1),
   original_name: z.string().min(1).max(255),
-  mime_type: z.string().min(1),
-  size_bytes: z.number().int().positive(),
+  // Accepted for backward compatibility with the existing client, but NEVER
+  // trusted: size and MIME are derived from storage itself (Phase 3E-0).
+  mime_type: z.string().min(1).optional(),
+  size_bytes: z.number().int().positive().optional(),
 });
 
-/** POST /api/submissions/:id/files — records file metadata after a successful storage upload. */
+/**
+ * POST /api/submissions/:id/files — records file metadata after a successful
+ * storage upload.
+ *
+ * Phase 3E-0 hardening. Previously this endpoint trusted the client's path
+ * and size, so anyone holding a submission UUID could register a path
+ * pointing at another workspace's file (later minted into a signed download
+ * URL by the detail view) and inflate storage accounting at will. Now:
+ *   - the deadline is re-checked, like every other submission mutation;
+ *   - the path must live inside THIS submission's own server-issued folder
+ *     ({workspace_id}/{form_id}/{submission_id}/...);
+ *   - field_id, when given, must belong to this submission's form;
+ *   - the object must actually exist in storage, and its real size/MIME
+ *     (from storage metadata) replace the client's claims everywhere,
+ *     including storage accounting;
+ *   - max-files and max-size limits are re-validated against the real size;
+ *   - re-registering the same path is idempotent (no double accounting).
+ */
 submissionsRouter.post(
   "/:id/files",
   submissionLimiter,
@@ -319,34 +357,123 @@ submissionsRouter.post(
 
     const { data: submission, error } = await supabase
       .from("submissions")
-      .select("id, workspace_id")
+      .select(
+        "id, form_id, workspace_id, forms(status, opens_at, closes_at, max_upload_size_mb, max_files, allowed_file_types)"
+      )
       .eq("id", submissionId)
       .single();
     if (error || !submission) throw new AppError("Submission not found", 404);
 
-    const { data: file, error: fileError } = await supabase
+    const form = (submission as any).forms;
+    assertFormIsOpen(form);
+
+    // Ownership: the only legitimate paths are the ones this server issued
+    // for this exact submission in the sign step.
+    const expectedPrefix = `${submission.workspace_id}/${submission.form_id}/${submissionId}/`;
+    const remainder = body.path.startsWith(expectedPrefix) ? body.path.slice(expectedPrefix.length) : "";
+    // Phase 3E-1 (D7): explicitly reject percent-encoded sequences (%2e,
+    // %2f, %5c...), control characters, and '.'/'..'/empty segments, so
+    // how storage normalizes encoded keys can never matter — such paths
+    // are refused here before any storage lookup. The live-storage probe
+    // is still owed on staging; this closes the application layer fully.
+    if (
+      !remainder ||
+      remainder.includes("\\") ||
+      remainder.includes("%") ||
+      /[\u0000-\u001f\u007f]/.test(remainder) ||
+      remainder.split("/").some((seg) => seg === ".." || seg === "." || seg === "")
+    ) {
+      throw new AppError("Invalid file path.", 400);
+    }
+
+    if (body.field_id) {
+      const { data: field, error: fieldError } = await supabase
+        .from("form_fields")
+        .select("id")
+        .eq("id", body.field_id)
+        .eq("form_id", submission.form_id)
+        .maybeSingle();
+      if (fieldError) throw new AppError(fieldError.message, 500);
+      if (!field) throw new AppError("Field does not belong to this form.", 422);
+    }
+
+    // Idempotent retry: the same path already registered for this submission
+    // returns the existing row without touching storage accounting again.
+    const { data: existing, error: existingError } = await supabase
       .from("submission_files")
-      .insert({
-        submission_id: submissionId,
-        field_id: body.field_id ?? null,
-        storage_path: body.path,
-        original_name: body.original_name,
-        mime_type: body.mime_type,
-        size_bytes: body.size_bytes,
-      })
-      .select()
-      .single();
-    if (fileError) throw new AppError(fileError.message, 500);
+      .select("*")
+      .eq("submission_id", submissionId)
+      .eq("storage_path", body.path)
+      .maybeSingle();
+    if (existingError) throw new AppError(existingError.message, 500);
+    if (existing) {
+      return res.status(200).json({ file: existing });
+    }
 
-    await incrementWorkspaceStorage(submission.workspace_id, body.size_bytes);
+    const { count } = await supabase
+      .from("submission_files")
+      .select("id", { count: "exact", head: true })
+      .eq("submission_id", submissionId);
+    if ((count ?? 0) >= form.max_files) {
+      throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
+    }
 
-    res.status(201).json({ file });
+    // Verify the object truly exists in storage and take its real metadata.
+    const stored = await getStoredFileMetadata(body.path);
+    if (!stored) {
+      throw new AppError("Uploaded file was not found in storage.", 404);
+    }
+    if (stored.size > form.max_upload_size_mb * 1024 * 1024) {
+      throw new AppError(`File exceeds the ${form.max_upload_size_mb}MB limit.`, 422);
+    }
+    const ext = body.path.split(".").pop()?.toLowerCase() ?? "";
+    if (!form.allowed_file_types.includes(ext)) {
+      throw new AppError(`File type .${ext} is not allowed for this submission.`, 422);
+    }
+
+    // Phase 3E-1 (D6): count + insert + storage accounting now happen in
+    // one database transaction (register_submission_file locks the
+    // submission row), closing the concurrent-registration race where two
+    // requests could both pass the count check above, and the window
+    // where an insert succeeded but accounting failed. The pre-checks
+    // above stay as fast, friendly failures; the function is authoritative
+    // and repeats the path/field checks. A same-path race loser gets the
+    // winner's row back with inserted=false -> 200, no double accounting.
+    const { data: registered, error: registerError } = await supabase.rpc("register_submission_file", {
+      p_submission_id: submissionId,
+      p_field_id: body.field_id ?? null,
+      p_storage_path: body.path,
+      p_original_name: body.original_name,
+      p_mime_type: stored.mimeType ?? body.mime_type ?? "application/octet-stream",
+      p_size_bytes: stored.size,
+      p_max_files: form.max_files,
+    });
+    if (registerError) {
+      if (registerError.message.includes("FILE_LIMIT_REACHED")) {
+        throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
+      }
+      if (registerError.message.includes("FILE_INVALID_PATH")) {
+        throw new AppError("Invalid file path.", 400);
+      }
+      if (registerError.message.includes("FILE_FIELD_MISMATCH")) {
+        throw new AppError("Field does not belong to this form.", 422);
+      }
+      if (registerError.message.includes("FILE_PATH_CONFLICT")) {
+        throw new AppError("This file is already registered to another submission.", 409);
+      }
+      throw new AppError(registerError.message, 500);
+    }
+
+    const result = registered as { file: Record<string, unknown>; inserted: boolean };
+    res.status(result.inserted ? 201 : 200).json({ file: result.file });
   })
 );
 
-/** GET /api/submissions/:id/receipt — public receipt lookup, gated by reference number. */
+/** GET /api/submissions/:id/receipt — public receipt lookup, gated by reference number.
+ *  Phase 3E-0: dedicated receiptLimiter on top of the global API limiter. */
 submissionsRouter.get(
   "/:id/receipt",
+  receiptLimiter,
   asyncHandler(async (req, res) => {
     const submissionId = z.string().uuid().parse(req.params.id);
     const referenceNumber = z.string().parse(req.query.ref);
@@ -363,7 +490,14 @@ submissionsRouter.get(
   })
 );
 
-/** GET /api/submissions/manage?form_id=... — owner-authenticated dashboard listing with search/sort/pagination. */
+/**
+ * GET /api/submissions/manage?form_id=... — owner-authenticated dashboard
+ * listing with search/sort/pagination. Phase 3E-1 adds the review filter:
+ * review_status=pending|reviewed|needs_correction|rejected|legacy, where
+ * "legacy" is the pre-review-era NULL rows (excluded from every named
+ * state, shown under All). review_counts are form-wide (search does not
+ * narrow them) so the filter chips always show true queue sizes.
+ */
 submissionsRouter.get(
   "/manage",
   requireAuth,
@@ -377,20 +511,78 @@ submissionsRouter.get(
     const pageSize = Math.min(100, Math.max(1, Number(req.query.page_size ?? 50)));
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
+    const reviewFilter =
+      req.query.review_status === undefined
+        ? undefined
+        : z.enum([...REVIEW_STATUSES, "legacy"]).parse(req.query.review_status);
 
     let query = supabase
       .from("submissions")
-      .select("id, reference_number, submitter_email, submitter_name, status, submitted_at", { count: "exact" })
+      .select("id, reference_number, submitter_email, submitter_name, status, review_status, reviewed_at, submitted_at", {
+        count: "exact",
+      })
       .eq("form_id", formId)
       .order("submitted_at", { ascending: sort })
       .range(from, to);
+    if (reviewFilter === "legacy") {
+      query = query.is("review_status", null);
+    } else if (reviewFilter === "pending") {
+      // The pending queue is actionable work only: finished submissions
+      // waiting for a decision. Identity-only rows are still 'pending'
+      // in the database but cannot be reviewed yet.
+      query = query.eq("review_status", "pending").eq("status", "completed");
+    } else if (reviewFilter) {
+      query = query.eq("review_status", reviewFilter);
+    }
     if (search) {
       query = query.or(`reference_number.ilike.%${search}%,submitter_email.ilike.%${search}%`);
     }
     const { data, error, count } = await query;
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ submissions: data, page, page_size: pageSize, total: count ?? 0 });
+    const countFor = async (state: string) => {
+      let countQuery = supabase
+        .from("submissions")
+        .select("id", { count: "exact", head: true })
+        .eq("form_id", formId);
+      if (state === "legacy") {
+        countQuery = countQuery.is("review_status", null);
+      } else if (state === "pending") {
+        countQuery = countQuery.eq("review_status", "pending").eq("status", "completed");
+      } else {
+        countQuery = countQuery.eq("review_status", state);
+      }
+      const { count: stateCount, error: countError } = await countQuery;
+      if (countError) throw new AppError(countError.message, 500);
+      return stateCount ?? 0;
+    };
+    const { count: allCount, error: allCountError } = await supabase
+      .from("submissions")
+      .select("id", { count: "exact", head: true })
+      .eq("form_id", formId);
+    if (allCountError) throw new AppError(allCountError.message, 500);
+    const [pending, reviewed, needsCorrection, rejected, legacy] = await Promise.all([
+      countFor("pending"),
+      countFor("reviewed"),
+      countFor("needs_correction"),
+      countFor("rejected"),
+      countFor("legacy"),
+    ]);
+
+    res.json({
+      submissions: data,
+      page,
+      page_size: pageSize,
+      total: count ?? 0,
+      review_counts: {
+        pending,
+        reviewed,
+        needs_correction: needsCorrection,
+        rejected,
+        legacy,
+        all: allCount ?? 0,
+      },
+    });
   })
 );
 
@@ -428,7 +620,9 @@ submissionsRouter.get(
         ...fields.map((f) => valueByField.get(f.id) ?? ""),
       ];
     });
-    const rows = [header, ...csvRows];
+    // Phase 3E-0: neutralize spreadsheet formula injection in every cell
+    // (submitter-controlled names/values and owner-authored field labels).
+    const rows = neutralizeCsvRows([header, ...csvRows]);
 
     const csv = stringify(rows);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -483,16 +677,28 @@ submissionsRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const submissionId = z.string().uuid().parse(req.params.id);
-    await getOwnedSubmission(req.owner!.id, submissionId);
+    const owned = await getOwnedSubmission(req.owner!.id, submissionId);
 
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "id, reference_number, submitter_email, status, submitted_at, ip_address, form:forms(id, title, form_fields(id, label, field_type, position))"
+        "id, reference_number, submitter_email, status, review_status, review_feedback, reviewed_by, reviewed_at, submitted_at, ip_address, form:forms(id, title, form_fields(id, label, field_type, position))"
       )
       .eq("id", submissionId)
       .single();
     if (error || !submission) throw new AppError("Submission not found", 404);
+
+    // Phase 3E-1: review history from the audit log (newest first).
+    // Workspace-scoped as well as submission-scoped, matching the
+    // ownership check getOwnedSubmission already performed.
+    const { data: reviewHistory, error: historyError } = await supabase
+      .from("audit_logs")
+      .select("id, action, actor_id, metadata, created_at")
+      .eq("workspace_id", owned.workspace_id)
+      .eq("metadata->>submission_id", submissionId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (historyError) throw new AppError(historyError.message, 500);
 
     const { data: values, error: valuesError } = await supabase
       .from("submission_values")
@@ -510,6 +716,48 @@ submissionsRouter.get(
       (files ?? []).map(async (f) => ({ ...f, download_url: await createSignedDownloadUrl(f.storage_path) }))
     );
 
-    res.json({ submission, values, files: filesWithUrls });
+    res.json({ submission, values, files: filesWithUrls, review_history: reviewHistory ?? [] });
+  })
+);
+
+/**
+ * PATCH /api/submissions/manage/:id/review — Phase 3E-1 review action.
+ *
+ * Trust boundary: Firebase proves who the caller is (requireAuth), then
+ * assertCanReviewSubmission checks the workspace_members role in Postgres
+ * (D1: owner/admin only; plain members 403, strangers 404). The decision
+ * itself runs in ONE database transaction via apply_review — transition +
+ * audit row + notification outbox job commit together or not at all, and
+ * the function repeats the role check inside the transaction.
+ *
+ * Feedback is required for rejected and needs_correction (D3), validated
+ * here for a clean 422 and again in the function. Legacy NULL submissions
+ * review directly to an outcome (D2). An Idempotency-Key header makes a
+ * double-tap/retry return the original result without a second audit row
+ * or email; a genuinely second review gets 409.
+ * Rate limit: reviewLimiter, 120 requests/min/IP, on top of the global
+ * API limiter.
+ */
+submissionsRouter.patch(
+  "/manage/:id/review",
+  requireAuth,
+  reviewLimiter,
+  asyncHandler(async (req, res) => {
+    const submissionId = z.string().uuid().parse(req.params.id);
+    const input = parseReviewInput(req.body);
+    const idempotencyKey = parseIdempotencyKey(req.headers["idempotency-key"]);
+
+    await assertCanReviewSubmission(req.owner!.id, submissionId);
+
+    const { data, error } = await supabase.rpc("apply_review", {
+      p_submission_id: submissionId,
+      p_reviewer_id: req.owner!.id,
+      p_outcome: input.outcome,
+      p_feedback: input.feedback,
+      p_idempotency_key: idempotencyKey,
+    });
+    if (error) throw mapReviewRpcError(error.message);
+
+    res.json(data);
   })
 );

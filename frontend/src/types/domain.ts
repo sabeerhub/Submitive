@@ -69,13 +69,40 @@ export interface FormDetail {
   form_fields: FormField[];
 }
 
+/** Phase 3E-1 review state. null = legacy submission from before reviews existed. */
+export type ReviewStatus = "pending" | "reviewed" | "needs_correction" | "rejected";
+
 export interface SubmissionSummary {
   id: string;
   reference_number: string;
   submitter_email: string | null;
   submitter_name: string | null;
   status: "submitted" | "completed" | "flagged";
+  review_status: ReviewStatus | null;
+  reviewed_at: string | null;
   submitted_at: string;
+}
+
+export interface ReviewCounts {
+  pending: number;
+  reviewed: number;
+  needs_correction: number;
+  rejected: number;
+  legacy: number;
+  all: number;
+}
+
+export interface ReviewHistoryEntry {
+  id: string;
+  action: string;
+  actor_id: string | null;
+  metadata: {
+    submission_id?: string;
+    previous_review_status?: ReviewStatus | null;
+    new_review_status?: ReviewStatus;
+    feedback?: string | null;
+  } | null;
+  created_at: string;
 }
 
 export interface SubmissionFile {
@@ -93,12 +120,17 @@ export interface SubmissionDetail {
     reference_number: string;
     submitter_email: string | null;
     status: string;
+    review_status: ReviewStatus | null;
+    review_feedback: string | null;
+    reviewed_by: string | null;
+    reviewed_at: string | null;
     submitted_at: string;
     ip_address: string | null;
     form: { id: string; title: string; form_fields: { id: string; label: string; field_type: FieldType; position: number }[] };
   };
   values: { field_id: string; value_text: string | null; value_json: unknown }[];
   files: SubmissionFile[];
+  review_history: ReviewHistoryEntry[];
 }
 
 export interface WorkspaceMember {
