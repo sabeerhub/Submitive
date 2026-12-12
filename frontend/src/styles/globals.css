@@ -8,22 +8,34 @@
   }
 
   body {
-    background-color: #FAFAF8;
+    background-color: #FFFFFF;
   }
 
   ::selection {
-    background-color: rgba(14, 165, 233, 0.18);
-    color: #0f172a;
+    background-color: rgba(220, 38, 38, 0.18);
+    color: #1A0508;
   }
 
   :focus-visible {
-    outline: 2px solid #0ea5e9;
+    outline: 2px solid #DC2626;
     outline-offset: 2px;
     border-radius: 4px;
   }
 
   /* Tabular numerals wherever timestamps, countdowns, and reference numbers
      appear — a quiet signature of the "ledger" identity: numbers line up. */
+  /* Standard touch targets: no control under 44px tall. */
+  button, input, select, textarea {
+    min-height: 44px;
+  }
+  input[type="checkbox"], input[type="radio"], input[type="file"] {
+    min-height: 0;
+  }
+  /* 16px minimum input text stops iOS Safari zooming on focus. */
+  input, select, textarea {
+    font-size: max(16px, 1em);
+  }
+
   .font-mono, .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
@@ -32,7 +44,7 @@
 @layer components {
   /* Skeleton shimmer used by Skeleton.tsx across the app */
   .skeleton {
-    @apply relative overflow-hidden bg-slate-100 rounded-control;
+    @apply relative overflow-hidden bg-stone-100 rounded-control;
     background-image: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
     background-size: 400px 100%;
     background-repeat: no-repeat;

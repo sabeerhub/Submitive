@@ -46,7 +46,7 @@ export function FileDropzone({
       }}
       onClick={() => inputRef.current?.click()}
       className={`rounded-control border-2 border-dashed px-4 py-6 text-center cursor-pointer transition-colors duration-fast ${
-        dragOver ? "border-primary-500 bg-primary-50" : "border-slate-200 hover:border-slate-300"
+        dragOver ? "border-primary-500 bg-primary-50" : "border-stone-200 hover:border-stone-300"
       } focus-visible:outline-none focus-visible:shadow-focus-ring`}
     >
       <input
@@ -57,9 +57,9 @@ export function FileDropzone({
         onChange={(e) => handleFile(e.target.files?.[0])}
       />
       {file ? (
-        <div className="flex items-center justify-between bg-white rounded-control px-3 py-2 border border-slate-200">
+        <div className="flex items-center justify-between bg-white rounded-control px-3 py-2 border border-stone-200">
           <div className="flex items-center gap-2 min-w-0">
-            <FileText size={16} className="text-primary-600 shrink-0" />
+            <FileText size={16} className="text-primary-700 shrink-0" />
             <span className="text-sm text-ink-900 truncate">{file.name}</span>
             <span className="text-xs text-ink-400 shrink-0">{(file.size / 1024 / 1024).toFixed(1)}MB</span>
           </div>
@@ -72,14 +72,14 @@ export function FileDropzone({
             aria-label={`Remove ${file.name}`}
             className="text-ink-400 hover:text-danger-500 shrink-0"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       ) : (
         <>
           <UploadCloud size={20} className="mx-auto text-ink-400 mb-2" />
           <p className="text-sm text-ink-600">
-            Drag & drop files here, or <span className="text-primary-600 font-medium">browse</span>
+            Drag & drop files here, or <span className="text-primary-700 font-medium">browse</span>
           </p>
           <p className="text-xs text-ink-400 mt-1">
             {accept.map((t) => `.${t}`).join(", ")} up to {maxSizeMb}MB

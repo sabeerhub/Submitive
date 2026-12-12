@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Lock } from "lucide-react";
-import { Logomark } from "./ui/Logomark.js";
+import { Wordmark } from "./ui/Wordmark.js";
 
 const SEAL_TEXT = "SUBMITIV • TIMESTAMPED • SECURED • ON TIME • ";
 
@@ -37,7 +37,7 @@ function LiveTimestamp() {
   const time = now.toLocaleTimeString(undefined, { hour12: false });
 
   return (
-    <p className="font-mono text-xs tracking-wide text-slate-500 tabular-nums">
+    <p className="font-mono text-xs tracking-wide text-stone-500 tabular-nums">
       {date} — {time}
     </p>
   );
@@ -56,10 +56,7 @@ export function BrandPanel() {
         }}
       />
 
-      <div className="relative flex items-center gap-2.5 font-semibold text-lg">
-        <Logomark size={22} bare />
-        Submitiv
-      </div>
+      <Wordmark dark className="relative text-xl" />
 
       <div className="relative flex flex-col items-center gap-10">
         <motion.div
@@ -82,10 +79,10 @@ export function BrandPanel() {
         </motion.div>
 
         <div className="text-center max-w-sm">
-          <h2 className="font-display text-[26px] leading-snug">
+          <h2 className="font-display text-2xl leading-snug">
             Every submission, timestamped the moment it arrives.
           </h2>
-          <p className="text-slate-400 text-sm mt-3 leading-relaxed">
+          <p className="text-stone-400 text-sm mt-3 leading-relaxed">
             Once the deadline passes, the form locks itself — no exceptions, no edits, no email chains.
           </p>
         </div>
@@ -93,7 +90,7 @@ export function BrandPanel() {
 
       <div className="relative flex items-center justify-between">
         <LiveTimestamp />
-        <p className="text-xs text-slate-600">Create. Share. Collect. Close.</p>
+        <p className="text-xs text-stone-600">Create. Share. Collect. Close.</p>
       </div>
     </div>
   );

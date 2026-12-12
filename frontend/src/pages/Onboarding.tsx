@@ -60,7 +60,7 @@ export default function Onboarding() {
       <BrandPanel />
       <div className="flex items-center justify-center px-6 py-16 bg-white">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 1, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
           className="w-full max-w-sm"
@@ -78,11 +78,11 @@ export default function Onboarding() {
               {...register("name")}
             />
 
-            <div className="rounded-control bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm text-ink-600">
+            <div className="rounded-control bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm text-ink-600">
               Your submission links will look like
               <br />
               <span className="font-mono text-ink-900">submitiv.app/s/…</span> for forms in{" "}
-              <span className="font-mono text-primary-600">{slugPreview}</span>
+              <span className="font-mono text-primary-700">{slugPreview}</span>
             </div>
 
             {serverError && <p className="text-sm text-danger-500">{serverError}</p>}

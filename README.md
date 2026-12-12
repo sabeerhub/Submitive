@@ -1,104 +1,154 @@
-# Submitiv — Phase 1: Project Scaffold
+<div align="center">
 
-## What's in this phase
+<img src="assets/submitiv-wordmark.svg" alt="Submitiv" width="280" />
 
-```
-submitiv/
-├── database/
-│   └── schema.sql        # Full multi-tenant Postgres schema + RLS policies
-├── backend/               # Node + Express + TypeScript API
-│   └── src/
-│       ├── config/        # Firebase Admin (identity only) + Supabase clients
-│       ├── middleware/     # auth, rate limiting, centralized error handling
-│       ├── routes/         # workspaces, forms, submissions
-│       ├── services/       # deadlineEngine.ts — the core enforcement logic
-│       └── index.ts        # Express app wiring + security middleware
-└── frontend/               # React 19 + Vite + TypeScript + Tailwind
-    └── src/
-        ├── components/ui/  # Button, Card — design-system primitives
-        ├── lib/             # firebase.ts (auth), api.ts (typed fetch client)
-        └── pages/           # Landing (built to match your mockup), Dashboard (stub)
-```
+**Create. Share. Submit. On time — proven.**
 
-## Architecture decisions
+A deadline-controlled submission platform. An organization creates a submission
+request, shares one link, and people submit **without creating an account**.
+Every submission receives a unique reference and receipt, and the **server** —
+not the phone clock — enforces the deadline.
 
-**Multi-tenancy**: every tenant-owned table carries `workspace_id`, and Postgres
-Row Level Security policies scope every query to the caller's workspaces. The
-backend sets a `request.owner_id` session variable per request
-(`withOwnerContext` in `backend/src/config/supabase.ts`) so RLS is enforced by
-the database itself, not just application code — a bug in a route handler
-can't leak another tenant's data.
+![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
+![Tests](https://img.shields.io/badge/tests-66%20passing-16A34A)
+![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
-**Identity vs. data**: Firebase Authentication verifies who someone is;
-Postgres owns everything about what they can do and see. `owners.firebase_uid`
-is the only bridge between the two systems, matching the PRD's "Firebase must
-NOT store application data" rule.
-
-**Submitters never authenticate.** The public submission routes
-(`GET /api/forms/:slug`, `POST /api/submissions`) use the Supabase service-role
-client directly since there's no owner session to scope RLS against — access
-control there is entirely at the application layer (row lookups by slug/ID,
-never a raw client query).
-
-## The deadline engine (`backend/src/services/deadlineEngine.ts`)
-
-Per the PRD's "impossible to bypass" requirement, deadline state is computed
-by one function, called at three layers:
-1. Frontend fetch of `GET /api/forms/:slug` — renders countdown/locked UI.
-2. `POST /api/submissions` calls `assertFormIsOpen()` again server-side —
-   never trusts what the client believed.
-3. A DB-level constraint on `forms` plus a `locked` flag on `submissions` as
-   the final safety net.
-
-Server clock is authoritative throughout — no client-supplied timestamp is
-ever trusted for open/closed decisions.
-
-## Security decisions
-
-- `helmet`, scoped `cors`, HTTPS redirect in production, small JSON body limit
-- Two rate-limit tiers: general API (`apiLimiter`) and a tighter one on the
-  unauthenticated `POST /api/submissions` (`submissionLimiter`) since that
-  route has no auth wall to deter abuse
-- All input validated with `zod` at the route boundary; validation errors
-  return 422 with field-level detail, never a raw stack trace
-- `audit_logs` table scaffolded in the schema for the activity-log requirement
-  (wiring it into every mutating route comes in the Security-hardening phase)
-
-## Design decisions
-
-Tailwind tokens in `frontend/tailwind.config.js` encode your mockup directly:
-Deep Sky Blue primary scale (`#0EA5E9`), 20px card radius, soft two-layer
-shadows, Inter typeface. `Button` and `Card` are the first two reusable
-primitives; the Landing page is built against them so later pages (dashboard,
-form builder, submission page) inherit the same system rather than
-reinventing it.
-
-## What's NOT built yet (by design — next phases)
-
-- Auth flows (register/login/Google sign-in, `/auth/bootstrap` route)
-- Submission Builder UI (drag-and-drop field editor)
-- Public submission page + file upload to Supabase Storage
-- Dashboard analytics, charts, CSV/ZIP export
-- Email notifications (Resend integration)
-- Deployment configs (Vercel/Render)
-
-## Running locally (once you `npm install` — this environment has no network
-access, so dependencies aren't installed here)
-
-```bash
-# Database
-psql <your-supabase-connection-string> -f database/schema.sql
-
-# Backend
-cd backend && cp .env.example .env   # fill in Firebase + Supabase credentials
-npm install && npm run dev            # http://localhost:4000
-
-# Frontend
-cd frontend && cp .env.example .env
-npm install && npm run dev            # http://localhost:5173
-```
+</div>
 
 ---
 
-**Next phase, your call:** Auth (register/login/Google + workspace creation
-flow) or the Submission Builder (drag-and-drop form editor)?
+## The problem
+
+Lecturers collect assignments over WhatsApp and email. Files get lost,
+students argue about whether they submitted on time, and nobody has proof.
+The same pain hits NGOs collecting applications, recruiters collecting
+documents, and event organizers collecting entries.
+
+## How Submitiv solves it
+
+1. **Create** — a lecturer or organization creates a submission request:
+   title, instructions, what to submit, deadline with timezone.
+2. **Share** — one public link. No app install, no account for submitters.
+3. **Submit** — students enter their details and submit a file, image, text,
+   or link from any phone.
+4. **Verify** — each successful submission gets a unique reference
+   (e.g. `SUB-7K4P9X2`) and a receipt. Proof, settled.
+5. **Review** — owner/admin reviewers mark submissions Reviewed, Needs
+   Correction, or Rejected, always with feedback where it matters.
+6. **Expire** — when the deadline passes, the server stops accepting
+   submissions. Changing a phone clock changes nothing.
+
+Submitiv is not a form builder and not an LMS. It does one workflow
+exceptionally well: collecting, verifying, managing, and reviewing
+submissions under a deadline.
+
+## Features
+
+- **No-account public submission** — mobile-first, built for inexpensive
+  Android phones and unreliable networks
+- **Server-enforced deadlines** — checked on every submission operation,
+  including direct API calls
+- **Unique references and receipts** — server-generated, printable, emailable
+- **Lecturer review workflow** — Pending / Reviewed / Needs Correction /
+  Rejected, feedback required for corrections and rejections, full audit
+  history, email notifications with safe retries
+- **Multi-organization workspaces** — one lecturer can belong to several
+  organizations; data is isolated per workspace and enforced server-side
+- **Submission management** — server-side search, filters, pagination,
+  PDF/image preview, authorized original-file download
+- **Private files** — private storage, short-lived signed URLs, no internal
+  storage paths exposed
+- **Templates and team management** — reuse request setups, invite members
+- **Exports** — CSV/ZIP with spreadsheet formula-injection protection
+
+## Security model
+
+Security is a release requirement, not polish:
+
+- Authorization and validation enforced on the server for every protected
+  operation; frontend state is never proof of access
+- Cross-organization access blocked and tested
+- Stored-XSS sanitization on rendered submission content
+- File registration verifies ownership, deadline, real stored size, and
+  exact storage path server-side; encoded-path tricks rejected
+- Rate limits on public and sensitive endpoints
+- Review decisions, audit history, and notification outbox written atomically
+- Secrets never in source control, frontend bundles, URLs, or logs
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite, TypeScript, Tailwind CSS |
+| Backend | Express, TypeScript |
+| Database | Supabase / PostgreSQL |
+| File storage | Supabase Storage (private, signed URLs) |
+| Authentication | Firebase Authentication (identity only) |
+| Email | Resend |
+
+## Project status — honest, by gate
+
+Built is not the same as live-verified, and this README will never pretend
+otherwise.
+
+| Area | Status |
+|---|---|
+| Core submission flow, references, receipts | Built |
+| Submission management, preview, download | Built |
+| Security audit + Phase 3E-0 fixes | Done, tested |
+| Lecturer review workflow (Phase 3E-1) | Built on `phase-3e1-review` branch |
+| Automated tests | 66 passing (54 backend, 12 frontend) |
+| Live staging verification | Next gate — not yet run |
+| Public deployment + custom domain | Planned after staging proof |
+| Secure submitter tracking, corrections | Roadmap |
+| Submitiv Quiz (AI-drafted, lecturer-approved) | Roadmap, after pilot |
+
+## Roadmap
+
+1. **Prove it live** — staging verification: real submission, deadline
+   rejection, cross-organization block, private download, email delivery
+2. **Pilot** — one lecturer, one real assignment, measured results
+3. **Tracking and corrections** — students check status securely and fix
+   submissions under clear rules
+4. **Exports, admin, hardening** — safe exports, platform admin, monitoring,
+   backups with tested restore
+5. **Submitiv Quiz** — lecturer uploads lecture slides, AI drafts questions,
+   lecturer approves every one, students answer by reg number under a server
+   timer, lecturer receives the class list with scores
+
+## Run locally
+
+```bash
+# Database: apply the schema to your Supabase/Postgres project
+psql <your-connection-string> -f database/schema.sql
+
+# Backend
+cd backend && cp .env.example .env   # fill in Firebase + Supabase values
+npm install && npm run dev           # http://localhost:4000
+
+# Frontend
+cd frontend && cp .env.example .env
+npm install && npm run dev           # http://localhost:5173
+
+# Tests
+cd backend && npm test
+cd frontend && npm test
+```
+
+## Author
+
+**Mustapha Abdulsalam "Sabeer"** — frontend developer and AI builder, Nigeria.
+
+- GitHub: [@sabeerhub](https://github.com/sabeerhub)
+- LinkedIn: [masabeer](https://www.linkedin.com/in/masabeer)
+- Instagram: [@svbeer_](https://instagram.com/svbeer_)
+- TikTok: [@svbeer_](https://tiktok.com/@svbeer_)
+- X: [@_svbeer](https://x.com/_svbeer)
+
+---
+
+<div align="center">
+
+**Submitiv — every submission, on time, with proof.**
+
+</div>

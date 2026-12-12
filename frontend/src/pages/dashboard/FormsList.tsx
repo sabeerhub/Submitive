@@ -52,17 +52,17 @@ export default function FormsList() {
             }
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-stone-100">
             {forms.map((form) => (
               <Link
                 key={form.id}
                 to={`/dashboard/forms/${form.id}`}
-                className="flex items-center justify-between py-4 hover:bg-slate-50 -mx-6 px-6 transition-colors duration-fast"
+                className="flex items-center justify-between py-4 hover:bg-stone-50 -mx-6 px-6 transition-colors duration-fast"
               >
                 <div>
                   <p className="font-medium text-ink-900">{form.title}</p>
                   <p className="text-xs text-ink-400 flex items-center gap-1.5 mt-1">
-                    <Clock size={12} />
+                    <Clock size={14} />
                     Closes {new Date(form.closes_at).toLocaleString()}
                   </p>
                 </div>
@@ -76,7 +76,7 @@ export default function FormsList() {
                       aria-label={`Copy submission link for ${form.title}`}
                       className="text-ink-400 hover:text-ink-900 transition-colors"
                     >
-                      <Copy size={15} />
+                      <Copy size={16} />
                     </button>
                   </Tooltip>
                   <StatusBadge status={form.status} />

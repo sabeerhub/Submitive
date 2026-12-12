@@ -93,13 +93,13 @@ export default function FormSubmissions() {
       action={
         <div className="flex items-center gap-2 flex-wrap justify-end">
           <Link to={`/forms/${id}/edit`}>
-            <Button variant="outline" size="md"><Pencil size={15} /> <span className="hidden sm:inline">Edit form</span></Button>
+            <Button variant="outline" size="md"><Pencil size={16} /> <span className="hidden sm:inline">Edit form</span></Button>
           </Link>
           <Button variant="outline" size="md" onClick={handleExportCsv} disabled={exporting !== null}>
-            <Download size={15} /> <span className="hidden sm:inline">{exporting === "csv" ? "Exporting…" : "Export CSV"}</span>
+            <Download size={16} /> <span className="hidden sm:inline">{exporting === "csv" ? "Exporting…" : "Export CSV"}</span>
           </Button>
           <Button variant="outline" size="md" onClick={handleExportZip} disabled={exporting !== null}>
-            <FileArchive size={15} /> <span className="hidden sm:inline">{exporting === "zip" ? "Zipping…" : "Download files"}</span>
+            <FileArchive size={16} /> <span className="hidden sm:inline">{exporting === "zip" ? "Zipping…" : "Download files"}</span>
           </Button>
         </div>
       }
@@ -107,13 +107,13 @@ export default function FormSubmissions() {
       <Card>
         <div className="flex items-center gap-2 mb-5">
           <div className="relative flex-1 max-w-xs">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by email or reference…"
               aria-label="Search submissions by email or reference number"
-              className="w-full pl-9 pr-3 py-2 rounded-control border border-slate-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+              className="w-full pl-9 pr-3 py-2 rounded-control border border-stone-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
             />
           </div>
         </div>
@@ -131,7 +131,7 @@ export default function FormSubmissions() {
                 className={
                   active
                     ? "text-sm font-semibold px-3 py-1.5 rounded-full bg-primary-500 text-white transition-colors"
-                    : "text-sm font-medium px-3 py-1.5 rounded-full border border-slate-200 text-ink-600 hover:border-slate-300 hover:text-ink-900 transition-colors"
+                    : "text-sm font-medium px-3 py-1.5 rounded-full border border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors"
                 }
               >
                 {filter.label}
@@ -166,7 +166,7 @@ export default function FormSubmissions() {
                 {submissions.map((s) => (
                   <Tr key={s.id}>
                     <Td>
-                      <Link to={`/dashboard/forms/${id}/submissions/${s.id}`} className="font-mono text-primary-600 hover:underline text-[13px]">
+                      <Link to={`/dashboard/forms/${id}/submissions/${s.id}`} className="font-mono text-primary-700 hover:underline text-xs">
                         {s.reference_number}
                       </Link>
                     </Td>
@@ -180,7 +180,7 @@ export default function FormSubmissions() {
             </Table>
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-100">
+              <div className="flex items-center justify-between mt-5 pt-4 border-t border-stone-100">
                 <p className="text-xs text-ink-400">
                   Page {page} of {totalPages} · {total} total
                 </p>

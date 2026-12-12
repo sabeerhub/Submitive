@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Submitiv logo">
+  <rect width="512" height="512" rx="116" fill="#1A0508"/>
+  <path d="M402.6 235.4 A148 148 0 1 1 311.4 118.7" fill="none" stroke="#DC2626" stroke-width="30"/>
+  <path d="M172 266 L230 324 L348 192" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="351" cy="143" r="23" fill="#DC2626"/>
+</svg>

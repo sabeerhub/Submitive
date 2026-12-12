@@ -10,7 +10,7 @@ export function ProtectedRoute({ children, requireWorkspace = true }: { children
   if (loading) {
     return (
       <div className="min-h-screen bg-paper flex">
-        <div className="hidden lg:flex w-64 shrink-0 border-r border-slate-200/70 bg-white flex-col p-4 gap-2">
+        <div className="hidden lg:flex w-64 shrink-0 border-r border-stone-200/70 bg-white flex-col p-4 gap-2">
           <Skeleton className="h-8 w-28 mb-4" />
           <Skeleton className="h-9 w-full" />
           <Skeleton className="h-9 w-full" />

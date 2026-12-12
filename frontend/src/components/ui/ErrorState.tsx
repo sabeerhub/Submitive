@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 export function ErrorState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
+      initial={{ opacity: 1, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
       className="flex flex-col items-center justify-center text-center py-16 px-6"

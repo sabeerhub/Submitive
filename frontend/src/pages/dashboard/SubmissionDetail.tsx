@@ -122,7 +122,7 @@ export default function SubmissionDetail() {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-mono text-sm text-primary-600">{submission.reference_number}</p>
+              <p className="font-mono text-sm text-primary-700">{submission.reference_number}</p>
               <p className="text-xs text-ink-400 mt-1">{new Date(submission.submitted_at).toLocaleString()}</p>
             </div>
             <SubmissionStatusBadge status={submission.status} />
@@ -194,7 +194,7 @@ export default function SubmissionDetail() {
                             ? "Tell the submitter exactly what to fix."
                             : "A short note for the submitter, if you want."
                       }
-                      className="w-full mt-2 px-3 py-2 rounded-control border border-slate-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 disabled:opacity-50"
+                      className="w-full mt-2 px-3 py-2 rounded-control border border-stone-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 disabled:opacity-50"
                     />
                     {reviewError && (
                       <p role="alert" className="text-sm text-danger-600 mt-2">{reviewError}</p>
@@ -232,7 +232,7 @@ export default function SubmissionDetail() {
           )}
 
           {review_history.length > 0 && (
-            <div className="mt-5 pt-4 border-t border-slate-100">
+            <div className="mt-5 pt-4 border-t border-stone-100">
               <h3 className="text-sm font-semibold text-ink-900 mb-2">History</h3>
               <ul className="flex flex-col gap-2">
                 {review_history.map((entry) => (
@@ -253,7 +253,7 @@ export default function SubmissionDetail() {
 
         <Card>
           <h2 className="font-semibold text-ink-900 mb-4">Responses</h2>
-          <div className="flex flex-col divide-y divide-slate-100">
+          <div className="flex flex-col divide-y divide-stone-100">
             {fieldsSorted.map((field) => {
               const raw = valueByField.get(field.id);
               const value = Array.isArray(raw) ? raw.join(", ") : (raw as string) ?? "—";
@@ -283,14 +283,14 @@ export default function SubmissionDetail() {
                   href={file.download_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-control border border-slate-200 hover:border-slate-300 transition-colors"
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded-control border border-stone-200 hover:border-stone-300 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText size={16} className="text-primary-600 shrink-0" />
+                    <FileText size={16} className="text-primary-700 shrink-0" />
                     <span className="text-sm text-ink-900 truncate">{file.original_name}</span>
                     <span className="text-xs text-ink-400 shrink-0">{(file.size_bytes / 1024 / 1024).toFixed(1)}MB</span>
                   </div>
-                  <Download size={15} className="text-ink-400 shrink-0" />
+                  <Download size={16} className="text-ink-400 shrink-0" />
                 </a>
               ))}
             </div>

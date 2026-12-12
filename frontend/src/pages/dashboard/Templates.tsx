@@ -37,7 +37,7 @@ export default function Templates() {
               description="Once you've created a submission form, you can reuse it here as the starting point for a new one."
             />
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-stone-100">
               {forms.map((form) => (
                 <div key={form.id} className="flex items-center justify-between py-3.5">
                   <p className="font-medium text-ink-900">{form.title}</p>

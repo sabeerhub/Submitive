@@ -14,7 +14,7 @@ interface RichTextEditorProps {
 // PRD specifies is enabled; no premium plugins.
 export function RichTextEditor({ value, onChange, placeholder, minHeight = 220 }: RichTextEditorProps) {
   return (
-    <div className="rounded-control border border-slate-200 overflow-hidden">
+    <div className="rounded-control border border-stone-200 overflow-hidden">
       <Editor
         apiKey={import.meta.env.VITE_TINYMCE_API_KEY || "no-api-key"}
         value={value}

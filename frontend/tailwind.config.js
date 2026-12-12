@@ -3,8 +3,7 @@
 // ---------------------------------------------------------------------------
 // Submitiv Design System — tokens only. Component-level decisions live in
 // src/components/ui/*. The identity here is deliberate: a "ledger" aesthetic
-// (precise hairlines, tabular timestamps, a warm paper surface instead of
-// stark white, ink-navy + Deep Sky Blue) rather than a generic light-blue
+// (precise hairlines, tabular timestamps, a white surface, ink-ink + Deep Red Blue) rather than a generic light-blue
 // SaaS gradient look. See src/styles/globals.css for motion/elevation CSS
 // custom properties that pair with these tokens.
 // ---------------------------------------------------------------------------
@@ -14,17 +13,19 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Submitiv Red #DC2626 is the one brand color (Sabeer, 2026-12-12);
+        // tints/shades below are derived from it only.
         primary: {
-          50: "#f0f9ff",
-          100: "#e0f2fe",
-          200: "#bae6fd",
-          300: "#7dd3fc",
-          400: "#38bdf8",
-          500: "#0ea5e9",
-          600: "#0284c7",
-          700: "#0369a1",
-          800: "#075985",
-          900: "#0c4a6e",
+          50: "#fef2f2",
+          100: "#fee2e2",
+          200: "#fecaca",
+          300: "#fca5a5",
+          400: "#f87171",
+          500: "#ef4444",
+          600: "#DC2626",
+          700: "#b91c1c",
+          800: "#991b1b",
+          900: "#7f1d1d",
         },
         success: { 50: "#f0fdf4", 500: "#22c55e", 600: "#16a34a" },
         warning: { 50: "#fffbeb", 500: "#f59e0b", 600: "#d97706" },
@@ -32,17 +33,17 @@ export default {
 
         // Warm paper surface — not stark #fff — the base canvas the whole
         // product sits on. Cards use pure white to lift off this base.
-        paper: "#FAFAF8",
+        paper: "#FFFFFF",
         surface: "#ffffff",
 
-        panel: { 900: "#0B1120", 800: "#111827", 700: "#1E293B" },
+        panel: { 900: "#1A0508", 800: "#2A0A0E", 700: "#3D1218" },
 
         ink: {
-          900: "#0f172a",
-          700: "#334155",
-          600: "#475569",
-          400: "#64748b",
-          300: "#cbd5e1",
+          900: "#1A0508",
+          700: "#3D2A2D",
+          600: "#57464A",
+          400: "#7A6A6E",
+          300: "#D8CDCF",
         },
       },
 
@@ -52,8 +53,20 @@ export default {
         mono: ["\"IBM Plex Mono\"", "ui-monospace", "SFMono-Regular", "monospace"],
       },
 
+      // One standard type scale (Apple-adapted for web density):
+      // caption 11 / footnote 13 / subhead 15 / body 17 / title 20-28 / large 34+
       fontSize: {
         "2xs": ["0.6875rem", { lineHeight: "1rem", letterSpacing: "0.02em" }],
+        xs: ["0.8125rem", { lineHeight: "1.125rem" }],
+        sm: ["0.9375rem", { lineHeight: "1.375rem" }],
+        base: ["1.0625rem", { lineHeight: "1.625rem" }],
+        lg: ["1.125rem", { lineHeight: "1.75rem" }],
+        xl: ["1.25rem", { lineHeight: "1.75rem" }],
+        "2xl": ["1.5rem", { lineHeight: "2rem" }],
+        "3xl": ["1.75rem", { lineHeight: "2.25rem" }],
+        "4xl": ["2.125rem", { lineHeight: "2.625rem" }],
+        "5xl": ["2.5rem", { lineHeight: "3rem" }],
+        "6xl": ["3rem", { lineHeight: "3.5rem" }],
       },
 
       borderRadius: {
@@ -68,7 +81,7 @@ export default {
         sm: "0 1px 2px rgba(15,23,42,0.04), 0 4px 10px rgba(15, 23, 42, 0.05)",
         md: "0 2px 4px rgba(15,23,42,0.04), 0 10px 24px rgba(15, 23, 42, 0.07)",
         lg: "0 4px 10px rgba(15,23,42,0.05), 0 20px 48px rgba(15, 23, 42, 0.10)",
-        "focus-ring": "0 0 0 4px rgba(14, 165, 233, 0.16)",
+        "focus-ring": "0 0 0 4px rgba(220, 38, 38, 0.16)",
       },
 
       transitionTimingFunction: {

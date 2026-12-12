@@ -95,7 +95,7 @@ export default function Team() {
           ) : members.length === 0 ? (
             <EmptyState icon={<Users size={20} />} title="No members yet" description="Invite teammates to collaborate on this workspace." />
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-stone-100">
               {members.map((m) => (
                 <div key={m.id} className="flex items-center justify-between py-3.5">
                   <div className="flex items-center gap-3 min-w-0">
@@ -116,7 +116,7 @@ export default function Team() {
                         aria-label={`Remove ${m.owner.full_name ?? m.owner.email}`}
                         className="text-ink-400 hover:text-danger-500 transition-colors"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </div>

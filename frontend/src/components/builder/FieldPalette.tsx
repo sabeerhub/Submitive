@@ -12,7 +12,7 @@ export function FieldPalette({ onAdd }: { onAdd: (type: FieldType) => void }) {
             key={type}
             type="button"
             onClick={() => onAdd(type)}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-control text-sm text-ink-600 hover:bg-slate-50 hover:text-ink-900 text-left transition-colors"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-control text-sm text-ink-600 hover:bg-stone-50 hover:text-ink-900 text-left transition-colors"
           >
             <Icon size={16} />
             {meta.label}

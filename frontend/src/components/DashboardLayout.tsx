@@ -6,7 +6,7 @@ import { LayoutGrid, FileStack, LayoutTemplate, Users, Settings, LogOut, Plus, M
 import { useAuth } from "../contexts/AuthContext.js";
 import { logout } from "../lib/auth.js";
 import { Button } from "./ui/Button.js";
-import { Logomark } from "./ui/Logomark.js";
+import { Wordmark } from "./ui/Wordmark.js";
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
@@ -29,18 +29,17 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <>
-      <div className="px-6 py-6 flex items-center gap-2.5 font-semibold">
-        <Logomark size={24} />
-        Submitiv
+      <div className="px-6 py-6">
+        <Wordmark className="text-xl" />
       </div>
 
       <div className="px-4">
         <Link
           to="/workspaces"
-          className="block rounded-control bg-slate-50 hover:bg-slate-100 px-3.5 py-2.5 mb-5 transition-colors duration-fast"
+          className="block rounded-control bg-stone-50 hover:bg-stone-100 px-3.5 py-2.5 mb-5 transition-colors duration-fast"
         >
           <p className="text-2xs text-ink-400 uppercase tracking-wide flex items-center justify-between">
-            Workspace <span className="normal-case font-medium text-primary-600">Switch</span>
+            Workspace <span className="normal-case font-medium text-primary-700">Switch</span>
           </p>
           <p className="text-sm font-medium text-ink-900 truncate mt-0.5">{workspace?.name ?? "—"}</p>
         </Link>
@@ -55,7 +54,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               to={to}
               end={end}
               onClick={onNavigate}
-              className="relative flex items-center gap-2.5 px-3 py-2 rounded-control text-sm font-medium transition-colors duration-fast"
+              className="relative flex items-center gap-2.5 px-3 min-h-[44px] rounded-control text-sm font-medium transition-colors duration-fast"
             >
               {isActive && (
                 <motion.span
@@ -65,7 +64,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 />
               )}
               <span className={`relative flex items-center gap-2.5 ${isActive ? "text-primary-700" : "text-ink-600"}`}>
-                <Icon size={17} />
+                <Icon size={18} />
                 {label}
               </span>
             </NavLink>
@@ -76,15 +75,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="px-3 pb-5">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-control hover:bg-slate-50 transition-colors duration-fast text-left"
+          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-control hover:bg-stone-50 transition-colors duration-fast text-left"
         >
-          <div className="h-7 w-7 rounded-full bg-primary-500 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+          <div className="h-7 w-7 rounded-full bg-primary-700 text-white text-xs font-semibold flex items-center justify-center shrink-0">
             {(owner?.full_name ?? owner?.email ?? "?").slice(0, 1).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-ink-900 truncate">{owner?.full_name ?? owner?.email}</p>
           </div>
-          <LogOut size={15} className="text-ink-400 shrink-0" />
+          <LogOut size={16} className="text-ink-400 shrink-0" />
         </button>
       </div>
     </>
@@ -110,13 +109,13 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
     <div className="min-h-screen bg-paper flex">
       <a
         href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:bg-primary-500 focus:text-white focus:px-4 focus:py-2 focus:rounded-control"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:bg-primary-700 focus:text-white focus:px-4 focus:py-2 focus:rounded-control"
       >
         Skip to content
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 border-r border-slate-200/70 bg-white flex-col h-screen sticky top-0">
+      <aside className="hidden lg:flex w-64 shrink-0 border-r border-stone-200/70 bg-white flex-col h-screen sticky top-0">
         <SidebarContent />
       </aside>
 
@@ -142,7 +141,7 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
               <button
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation"
-                className="absolute top-5 right-4 text-ink-400 hover:text-ink-900"
+                className="absolute top-4 right-3 text-ink-600 hover:text-ink-900 min-w-[44px] flex items-center justify-center"
               >
                 <X size={18} />
               </button>
@@ -153,12 +152,12 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
       </AnimatePresence>
 
       <div className="flex-1 min-w-0">
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sm:py-6 border-b border-slate-200/70 bg-white/80 backdrop-blur-sm sticky top-0 z-10">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sm:py-6 border-b border-stone-200/70 bg-white/80 backdrop-blur-sm sticky top-0 z-10">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation"
-              className="lg:hidden text-ink-600 hover:text-ink-900 shrink-0"
+              className="lg:hidden text-ink-600 hover:text-ink-900 shrink-0 min-w-[44px] flex items-center justify-center"
             >
               <Menu size={20} />
             </button>
@@ -175,7 +174,7 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
         <motion.main
           id="dashboard-main"
           key={location.pathname}
-          initial={{ opacity: 0, y: 6 }}
+          initial={{ opacity: 1, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           className="px-4 sm:px-8 py-6 sm:py-8"

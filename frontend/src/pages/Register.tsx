@@ -56,7 +56,7 @@ export default function Register() {
       <BrandPanel />
       <div className="flex items-center justify-center px-6 py-16 bg-white">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 1, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
           className="w-full max-w-sm"
@@ -77,9 +77,9 @@ export default function Register() {
           </Button>
 
           <div className="flex items-center gap-3 my-6">
-            <div className="h-px bg-slate-200 flex-1" />
+            <div className="h-px bg-stone-200 flex-1" />
             <span className="text-xs text-ink-400">or</span>
-            <div className="h-px bg-slate-200 flex-1" />
+            <div className="h-px bg-stone-200 flex-1" />
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -102,7 +102,7 @@ export default function Register() {
 
           <p className="text-sm text-ink-600 mt-7 text-center">
             Already have an account?{" "}
-            <Link to="/login" className="text-primary-600 font-medium hover:underline">
+            <Link to="/login" className="text-primary-700 font-medium hover:underline">
               Log in
             </Link>
           </p>

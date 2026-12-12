@@ -216,7 +216,7 @@ export default function PublicSubmission() {
       <div className="min-h-screen bg-paper py-12 px-4">
         <div className="max-w-2xl mx-auto">
           <Skeleton className="h-4 w-32 mx-auto mb-6" />
-          <div className="bg-white rounded-card shadow-md border border-slate-100 p-8">
+          <div className="bg-white rounded-card shadow-md border border-stone-100 p-8">
             <Skeleton className="h-7 w-2/3 mb-3" />
             <Skeleton className="h-4 w-1/2 mb-7" />
             <div className="flex flex-col gap-5">
@@ -241,10 +241,10 @@ export default function PublicSubmission() {
         </div>
 
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 1, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
-          className="bg-white rounded-card shadow-md border border-slate-100 p-8"
+          className="bg-white rounded-card shadow-md border border-stone-100 p-8"
         >
           {!isOpen ? (
             <ClosedNotice reason={data.deadline.reason} closesAt={form.closes_at} />
@@ -253,7 +253,7 @@ export default function PublicSubmission() {
               {step === "identity" ? (
                 <motion.div
                   key="identity"
-                  initial={{ opacity: 0, x: -8 }}
+                  initial={{ opacity: 1, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -8 }}
                   transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
@@ -287,7 +287,7 @@ export default function PublicSubmission() {
               ) : (
                 <motion.div
                   key="workspace"
-                  initial={{ opacity: 0, x: 8 }}
+                  initial={{ opacity: 1, x: 8 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 8 }}
                   transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
@@ -305,7 +305,7 @@ export default function PublicSubmission() {
                       [countdown.minutes, "Minutes"],
                       [countdown.seconds, "Seconds"],
                     ].map(([val, label]) => (
-                      <div key={label as string} className="bg-slate-50 rounded-control px-3 py-2.5 text-center flex-1">
+                      <div key={label as string} className="bg-stone-50 rounded-control px-3 py-2.5 text-center flex-1">
                         <p className="text-lg font-bold tabular-nums text-ink-900">{String(val).padStart(2, "0")}</p>
                         <p className="text-2xs text-ink-400 uppercase tracking-wide mt-0.5">{label}</p>
                       </div>
@@ -313,14 +313,14 @@ export default function PublicSubmission() {
                   </div>
 
                   {form.instructions && (
-                    <div className="text-sm text-ink-600 mt-5 bg-slate-50 rounded-control px-4 py-3">{form.instructions}</div>
+                    <div className="text-sm text-ink-600 mt-5 bg-stone-50 rounded-control px-4 py-3">{form.instructions}</div>
                   )}
 
                   <div className="flex flex-col gap-5 mt-7">
                     {contentFields.map((field, i) => (
                       <motion.div
                         key={field.id}
-                        initial={{ opacity: 0, y: 8 }}
+                        initial={{ opacity: 1, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: Math.min(i * 0.04, 0.3), ease: [0.16, 1, 0.3, 1] }}
                       >
@@ -427,7 +427,7 @@ function FieldRenderer({
             placeholder={field.placeholder ?? undefined}
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
-            className="rounded-control border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+            className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
           />
           {error && <p className="text-xs text-danger-500">{error}</p>}
         </div>
@@ -440,7 +440,7 @@ function FieldRenderer({
           <select
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
-            className="rounded-control border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+            className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
           >
             <option value="">Select…</option>
             {(field.options ?? []).map((opt) => (

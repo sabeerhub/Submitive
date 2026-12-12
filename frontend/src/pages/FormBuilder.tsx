@@ -237,15 +237,15 @@ export default function FormBuilder() {
   if (submissionUrl) {
     return (
       <DashboardLayout title="Submission created" action={<span />}>
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}>
+        <motion.div initial={{ opacity: 1, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}>
           <Card elevation="md" className="max-w-lg mx-auto text-center py-12">
             <div className="mx-auto h-12 w-12 rounded-full bg-success-50 flex items-center justify-center mb-4">
               <Check className="text-success-500" size={22} />
             </div>
             <h2 className="font-display text-lg text-ink-900">Your submission is live</h2>
             <p className="text-sm text-ink-600 mt-1.5">Share this link with your submitters.</p>
-            <div className="flex items-center justify-between bg-slate-50 rounded-control px-4 py-3 mt-6 text-sm border border-slate-100">
-              <span className="font-mono text-primary-600 truncate">{submissionUrl}</span>
+            <div className="flex items-center justify-between bg-stone-50 rounded-control px-4 py-3 mt-6 text-sm border border-stone-100">
+              <span className="font-mono text-primary-700 truncate">{submissionUrl}</span>
               <button onClick={copyLink} className="text-ink-400 hover:text-ink-900 ml-3 shrink-0 transition-colors">
                 {copied ? <Check size={16} className="text-success-500" /> : <Copy size={16} />}
               </button>
@@ -272,7 +272,7 @@ export default function FormBuilder() {
               <label className="text-sm font-medium text-ink-900">Description (optional)</label>
               <textarea
                 rows={2}
-                className="rounded-control border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
                 {...register("description")}
               />
             </div>
@@ -280,7 +280,7 @@ export default function FormBuilder() {
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-ink-900">Duplicate protection</label>
               <select
-                className="rounded-control border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
                 {...register("duplicatePolicy")}
               >
                 <option value="unlimited">Unlimited submissions</option>
@@ -310,7 +310,7 @@ export default function FormBuilder() {
                   className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                     selectedTypes.includes(type)
                       ? "bg-primary-500 border-primary-500 text-white"
-                      : "border-slate-200 text-ink-600 hover:border-slate-300"
+                      : "border-stone-200 text-ink-600 hover:border-stone-300"
                   }`}
                 >
                   .{type}
@@ -323,11 +323,11 @@ export default function FormBuilder() {
 
         <Card className="p-0 overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-[200px_1fr_320px] min-h-[440px]">
-            <div className="border-b lg:border-b-0 lg:border-r border-slate-100 p-4 overflow-y-auto">
+            <div className="border-b lg:border-b-0 lg:border-r border-stone-100 p-4 overflow-y-auto">
               <p className="text-2xs font-medium text-ink-400 uppercase tracking-wider mb-2 px-1">Add Fields</p>
               <FieldPalette onAdd={addField} />
             </div>
-            <div className="p-5 overflow-y-auto bg-slate-50/50">
+            <div className="p-5 overflow-y-auto bg-stone-50/50">
               <p className="text-2xs font-medium text-ink-400 uppercase tracking-wider mb-3">Form Preview</p>
               <DraggableFieldList
                 fields={fields}
@@ -337,7 +337,7 @@ export default function FormBuilder() {
                 onRemove={removeField}
               />
             </div>
-            <div className="border-t lg:border-t-0 lg:border-l border-slate-100 p-5 overflow-y-auto">
+            <div className="border-t lg:border-t-0 lg:border-l border-stone-100 p-5 overflow-y-auto">
               <p className="text-2xs font-medium text-ink-400 uppercase tracking-wider mb-3">Field Settings</p>
               <FieldSettingsPanel field={selectedField} onChange={updateField} />
             </div>

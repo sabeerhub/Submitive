@@ -44,7 +44,7 @@ export default function ForgotPassword() {
               <p className="text-ink-600 text-sm mt-2">
                 If an account exists for that email, a reset link is on its way.
               </p>
-              <Link to="/login" className="text-primary-600 font-medium text-sm hover:underline mt-6 inline-block">
+              <Link to="/login" className="text-primary-700 font-medium text-sm hover:underline mt-6 inline-block">
                 Back to login
               </Link>
             </div>
@@ -61,7 +61,7 @@ export default function ForgotPassword() {
               </form>
 
               <p className="text-sm text-ink-600 mt-7 text-center">
-                <Link to="/login" className="text-primary-600 font-medium hover:underline">
+                <Link to="/login" className="text-primary-700 font-medium hover:underline">
                   Back to login
                 </Link>
               </p>

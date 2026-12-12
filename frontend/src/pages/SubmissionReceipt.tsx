@@ -69,7 +69,7 @@ export default function SubmissionReceipt() {
   if (!receipt) {
     return (
       <div className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">
-        <div className="max-w-md w-full bg-white rounded-card shadow-md border border-slate-100 p-8">
+        <div className="max-w-md w-full bg-white rounded-card shadow-md border border-stone-100 p-8">
           <Skeleton className="h-12 w-12 rounded-full mx-auto mb-4" />
           <Skeleton className="h-6 w-1/2 mx-auto mb-2" />
           <Skeleton className="h-4 w-3/4 mx-auto mb-6" />
@@ -82,10 +82,10 @@ export default function SubmissionReceipt() {
   return (
     <div className="min-h-screen bg-paper flex items-center justify-center px-4 py-12">
       <motion.div
-        initial={{ opacity: 0, y: 10 }}
+        initial={{ opacity: 1, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="max-w-md w-full bg-white rounded-card shadow-md border border-slate-100 p-8 text-center print:shadow-none print:border-none"
+        className="max-w-md w-full bg-white rounded-card shadow-md border border-stone-100 p-8 text-center print:shadow-none print:border-none"
       >
         <motion.div
           initial={{ scale: 1.3, opacity: 0, rotate: -6 }}
@@ -100,7 +100,7 @@ export default function SubmissionReceipt() {
           Thank you! Your submission to <strong className="text-ink-900">{receipt.forms.title}</strong> has been received and timestamped.
         </p>
 
-        <div className="text-left bg-slate-50 rounded-control px-4 py-4 mt-6 space-y-2.5 border border-slate-100">
+        <div className="text-left bg-stone-50 rounded-control px-4 py-4 mt-6 space-y-2.5 border border-stone-100">
           <Row label="Submission ID" value={receipt.reference_number} mono />
           {receipt.submitter_name && <Row label="Name" value={receipt.submitter_name} />}
           {receipt.submitter_email && <Row label="Email" value={receipt.submitter_email} />}
@@ -110,14 +110,14 @@ export default function SubmissionReceipt() {
 
         <div className="flex gap-3 mt-6 print:hidden flex-wrap">
           <Button variant="outline" className="flex-1" onClick={handleDownload}>
-            <Download size={15} /> Download
+            <Download size={16} /> Download
           </Button>
           <Button variant="outline" className="flex-1" onClick={handlePrint}>
-            <Printer size={15} /> Print
+            <Printer size={16} /> Print
           </Button>
           {receipt.submitter_email && (
             <Button variant="outline" className="flex-1" onClick={handleEmail} disabled={emailSent}>
-              <Mail size={15} /> {emailSent ? "Sent" : "Email receipt"}
+              <Mail size={16} /> {emailSent ? "Sent" : "Email receipt"}
             </Button>
           )}
         </div>

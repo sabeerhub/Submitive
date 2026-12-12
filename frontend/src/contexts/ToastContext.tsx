@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 >
                   <Icon size={16} className={TONE_COLOR[toast.tone]} />
                   <span className="flex-1">{toast.message}</span>
-                  <button onClick={() => dismiss(toast.id)} aria-label="Dismiss notification" className="text-slate-400 hover:text-white">
+                  <button onClick={() => dismiss(toast.id)} aria-label="Dismiss notification" className="text-stone-400 hover:text-white">
                     <X size={14} />
                   </button>
                 </motion.div>

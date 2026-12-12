@@ -51,7 +51,7 @@ export default function Dashboard() {
     <DashboardLayout title="Overview">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-6">
         {statCards.map(({ key, label, icon: Icon }, i) => (
-          <motion.div key={key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: i * 0.05 }}>
+          <motion.div key={key} initial={{ opacity: 1, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: i * 0.05 }}>
             <Card>
               <p className="text-sm text-ink-600 flex items-center gap-1.5"><Icon size={14} className="text-ink-400" /> {label}</p>
               {analytics ? (
@@ -62,13 +62,13 @@ export default function Dashboard() {
             </Card>
           </motion.div>
         ))}
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.1 }}>
+        <motion.div initial={{ opacity: 1, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.1 }}>
           <Card>
             <p className="text-sm text-ink-600 flex items-center gap-1.5"><HardDrive size={14} className="text-ink-400" /> Storage</p>
             <p className="text-3xl font-semibold text-ink-900 mt-2 font-display">
               {storageUsedGb.toFixed(2)} <span className="text-base font-medium text-ink-400">/ {storageLimitGb.toFixed(0)} GB</span>
             </p>
-            <div className="h-1.5 bg-slate-100 rounded-full mt-3 overflow-hidden">
+            <div className="h-1.5 bg-stone-100 rounded-full mt-3 overflow-hidden">
               <motion.div
                 className="h-full bg-primary-500 rounded-full"
                 initial={{ width: 0 }}
@@ -98,7 +98,7 @@ export default function Dashboard() {
                 labelFormatter={(d) => new Date(d as string).toLocaleDateString()}
                 contentStyle={{ borderRadius: 12, border: "1px solid #E2E8F0", fontSize: 13 }}
               />
-              <Line type="monotone" dataKey="count" stroke="#0EA5E9" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+              <Line type="monotone" dataKey="count" stroke="#DC2626" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
             </LineChart>
           </ResponsiveContainer>
         ) : (
@@ -110,7 +110,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-semibold text-ink-900">Your submission forms</h2>
           {forms && forms.length > 0 && (
-            <Link to="/dashboard/forms" className="text-sm text-primary-600 hover:underline">View all</Link>
+            <Link to="/dashboard/forms" className="text-sm text-primary-700 hover:underline">View all</Link>
           )}
         </div>
 
@@ -128,17 +128,17 @@ export default function Dashboard() {
             }
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-stone-100">
             {forms.slice(0, 5).map((form) => (
               <Link
                 key={form.id}
                 to={`/dashboard/forms/${form.id}`}
-                className="flex items-center justify-between py-3.5 -mx-6 px-6 hover:bg-slate-50 transition-colors duration-fast"
+                className="flex items-center justify-between py-3.5 -mx-6 px-6 hover:bg-stone-50 transition-colors duration-fast"
               >
                 <div>
                   <p className="font-medium text-ink-900">{form.title}</p>
                   <p className="text-xs text-ink-400 flex items-center gap-1.5 mt-1">
-                    <Clock size={12} />
+                    <Clock size={14} />
                     Closes {new Date(form.closes_at).toLocaleString()}
                   </p>
                 </div>

@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<Props, State> {
               An unexpected error occurred. Reloading usually fixes it.
             </p>
             <Button className="mt-6" onClick={() => window.location.reload()}>
-              <RefreshCw size={15} /> Reload
+              <RefreshCw size={16} /> Reload
             </Button>
           </div>
         </div>
