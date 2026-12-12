@@ -6,7 +6,7 @@ import { Card } from "../../components/ui/Card.js";
 import { Skeleton } from "../../components/ui/Skeleton.js";
 import { ReviewStatusBadge, SubmissionStatusBadge } from "../../components/ui/Badge.js";
 import { useToast } from "../../contexts/ToastContext.js";
-import { feedbackRequired, reviewStatusLabel, validateReview, type ReviewOutcome } from "../../lib/review.js";
+import { feedbackRequired, reviewStatusLabel, validateGrade, validateReview, type ReviewOutcome } from "../../lib/review.js";
 import { ErrorState } from "../../components/ui/ErrorState.js";
 import { Button } from "../../components/ui/Button.js";
 import { api } from "../../lib/api.js";
@@ -27,6 +27,8 @@ export default function SubmissionDetail() {
   const [loadError, setLoadError] = useState(false);
   const [outcome, setOutcome] = useState<ReviewOutcome | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [score, setScore] = useState("");
+  const [maxScore, setMaxScore] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
   // One idempotency key per review intent (outcome + feedback). A retry of
@@ -48,7 +50,7 @@ export default function SubmissionDetail() {
 
   const submitReview = async () => {
     if (!submissionId || !outcome || submittingReview) return;
-    const validationError = validateReview(outcome, feedback);
+    const validationError = validateReview(outcome, feedback) ?? validateGrade(outcome, score, maxScore);
     if (validationError) {
       setReviewError(validationError);
       return;
@@ -56,7 +58,7 @@ export default function SubmissionDetail() {
     if (outcome === "rejected" && !window.confirm("Reject this submission? The submitter will get your feedback by email if they left one.")) {
       return;
     }
-    const signature = `${outcome}\n${feedback.trim()}`;
+    const signature = `${outcome}\n${feedback.trim()}\n${score.trim()}\n${maxScore.trim()}`;
     if (reviewKey.current?.signature !== signature) {
       reviewKey.current = { signature, key: crypto.randomUUID() };
     }
@@ -65,12 +67,19 @@ export default function SubmissionDetail() {
     try {
       await api.patch(
         `/submissions/manage/${submissionId}/review`,
-        { outcome, feedback: feedback.trim() || undefined },
+        {
+          outcome,
+          feedback: feedback.trim() || undefined,
+          score: score.trim() ? Number(score) : undefined,
+          max_score: maxScore.trim() ? Number(maxScore) : undefined,
+        },
         { "Idempotency-Key": reviewKey.current.key }
       );
       toast.show(`Submission marked as ${reviewStatusLabel(outcome).toLowerCase()}`);
       setOutcome(null);
       setFeedback("");
+      setScore("");
+      setMaxScore("");
       reviewKey.current = null;
       await load();
     } catch (err) {
@@ -124,6 +133,11 @@ export default function SubmissionDetail() {
             <div>
               <p className="font-mono text-sm text-primary-700">{submission.reference_number}</p>
               <p className="text-xs text-ink-400 mt-1">{new Date(submission.submitted_at).toLocaleString()}</p>
+              {(submission.submitter_email || submission.submitter_registration_number) && (
+                <p className="text-xs text-ink-600 mt-1">
+                  {[submission.submitter_registration_number, submission.submitter_email].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </div>
             <SubmissionStatusBadge status={submission.status} />
           </div>
@@ -140,6 +154,11 @@ export default function SubmissionDetail() {
               {submission.reviewed_at && (
                 <p className="text-xs text-ink-400">
                   Decided {new Date(submission.reviewed_at).toLocaleString()}
+                </p>
+              )}
+              {submission.review_status === "reviewed" && submission.score != null && submission.max_score != null && (
+                <p className="text-sm text-ink-900 mt-2">
+                  Mark: <span className="font-bold tabular-nums">{submission.score} / {submission.max_score}</span>
                 </p>
               )}
               {submission.review_feedback && (
@@ -196,6 +215,39 @@ export default function SubmissionDetail() {
                       }
                       className="w-full mt-2 px-3 py-2 rounded-control border border-stone-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 disabled:opacity-50"
                     />
+                    {outcome === "reviewed" && (
+                      <div className="grid grid-cols-2 gap-3 mt-4">
+                        <div>
+                          <label htmlFor="review-score" className="text-sm font-medium text-ink-900">Score (optional)</label>
+                          <input
+                            id="review-score"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={score}
+                            disabled={submittingReview}
+                            onChange={(e) => setScore(e.target.value)}
+                            placeholder="18"
+                            className="w-full mt-2 px-3 min-h-[48px] rounded-control border border-stone-200 text-base transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 disabled:opacity-50"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="review-max-score" className="text-sm font-medium text-ink-900">Out of</label>
+                          <input
+                            id="review-max-score"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={maxScore}
+                            disabled={submittingReview}
+                            onChange={(e) => setMaxScore(e.target.value)}
+                            placeholder="20"
+                            className="w-full mt-2 px-3 min-h-[48px] rounded-control border border-stone-200 text-base transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 disabled:opacity-50"
+                          />
+                        </div>
+                        <p className="col-span-2 text-xs text-ink-400">The student sees this mark on the tracking page once you save.</p>
+                      </div>
+                    )}
                     {reviewError && (
                       <p role="alert" className="text-sm text-danger-600 mt-2">{reviewError}</p>
                     )}
@@ -222,7 +274,7 @@ export default function SubmissionDetail() {
                       </Button>
                     </div>
                     <p className="text-xs text-ink-400 mt-3">
-                      The submitter gets this decision
+                      The submitter can follow up on the tracking page with their reference ID. They also get this decision
                       {feedbackRequired(outcome) ? " and your feedback" : ""} by email if they left one.
                     </p>
                   </div>

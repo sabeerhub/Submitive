@@ -29,6 +29,8 @@ export interface NotificationJob {
     reference_number?: string;
     outcome?: string;
     feedback?: string | null;
+    score?: number | null;
+    max_score?: number | null;
   };
   status: string;
   attempts: number;

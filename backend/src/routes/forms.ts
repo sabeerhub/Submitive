@@ -45,6 +45,9 @@ const createFormSchema = z.object({
   duplicate_policy: z
     .enum(["unlimited", "one_per_email", "one_per_matric", "one_per_employee_id", "one_per_phone"])
     .default("unlimited"),
+  // Lecturer's choice: how students identify themselves and later track
+  // their submission (reference + this identity).
+  identity_mode: z.enum(["email", "registration", "email_or_registration"]).default("email_or_registration"),
   confirmation_message: z.string().max(500).optional(),
   fields: z.array(fieldSchema).min(1),
 });
@@ -78,6 +81,7 @@ formsRouter.post(
         max_files: body.max_files,
         allowed_file_types: body.allowed_file_types,
         duplicate_policy: body.duplicate_policy,
+        identity_mode: body.identity_mode,
         confirmation_message: body.confirmation_message,
         status: "live",
       })
@@ -179,7 +183,7 @@ formsRouter.get(
       .from("forms")
       .select(`
         id, title, description, instructions, cover_image_url, status,
-        opens_at, closes_at, timezone, max_upload_size_mb, max_files,
+        opens_at, closes_at, timezone, identity_mode, max_upload_size_mb, max_files,
         allowed_file_types, confirmation_message,
         workspace:workspaces ( name, logo_url, brand_color ),
         form_fields ( id, field_type, label, placeholder, help_text, description, is_required, options, position )

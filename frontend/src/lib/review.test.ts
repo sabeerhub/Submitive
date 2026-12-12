@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feedbackRequired, reviewStatusLabel, validateReview } from "./review.js";
+import { feedbackRequired, reviewStatusLabel, validateGrade, validateReview } from "./review.js";
 
 describe("review rules (Phase 3E-1)", () => {
   it("requires feedback for rejected and needs correction, not reviewed (D3)", () => {
@@ -17,6 +17,14 @@ describe("review rules (Phase 3E-1)", () => {
 
   it("caps feedback length", () => {
     expect(validateReview("reviewed", "x".repeat(2001))).toContain("too long");
+  });
+
+  it("validates the optional mark", () => {
+    expect(validateGrade("reviewed", "", "")).toBeNull();
+    expect(validateGrade("reviewed", "18", "20")).toBeNull();
+    expect(validateGrade("reviewed", "21", "20")).toContain("between 0");
+    expect(validateGrade("reviewed", "18", "")).toContain("both");
+    expect(validateGrade("rejected", "18", "20")).toContain("only");
   });
 
   it("labels legacy NULL as not reviewed yet", () => {

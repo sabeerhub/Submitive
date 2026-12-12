@@ -78,6 +78,7 @@ export default function Landing() {
             ))}
           </nav>
           <div className="hidden md:flex items-center gap-3">
+            <Link to="/track"><Button variant="ghost" size="sm">Track submission</Button></Link>
             <Link to="/login"><Button variant="ghost" size="sm">Login</Button></Link>
             <Link to="/register"><Button size="sm">Get Started Free</Button></Link>
           </div>

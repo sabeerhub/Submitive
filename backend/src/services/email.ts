@@ -146,6 +146,8 @@ export async function sendReviewOutcome(params: {
   referenceNumber: string;
   outcome: string;
   feedback: string | null;
+  score?: number | null;
+  maxScore?: number | null;
   idempotencyKey: string;
 }): Promise<string> {
   const copy = REVIEW_OUTCOME_COPY[params.outcome] ?? REVIEW_OUTCOME_COPY.reviewed;
@@ -156,6 +158,14 @@ export async function sendReviewOutcome(params: {
         <p style="margin:4px 0 0;font-size:14px;color:#0F172A;line-height:1.6">${escapeHtml(params.feedback).replace(/\n/g, "<br>")}</p>
       </div>`
     : "";
+  const scoreHtml =
+    params.outcome === "reviewed" && params.score != null && params.maxScore != null
+      ? `
+      <div style="background:#FFF1F2;border-radius:10px;padding:14px 16px;margin-top:16px">
+        <p style="margin:0;font-size:12px;color:#9F1239">Your mark</p>
+        <p style="margin:4px 0 0;font-size:20px;font-weight:700;color:#1A0508">${params.score} / ${params.maxScore}</p>
+      </div>`
+      : "";
   return sendEmail({
     to: params.to,
     subject: `${copy.heading}: ${params.formTitle}`,
@@ -166,6 +176,7 @@ export async function sendReviewOutcome(params: {
         ${copy.line} This is for <strong>${escapeHtml(params.formTitle)}</strong>
         (reference <span style="font-family:monospace">${escapeHtml(params.referenceNumber)}</span>).
       </p>
+      ${scoreHtml}
       ${feedbackHtml}
     `),
   });

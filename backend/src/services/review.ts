@@ -21,12 +21,18 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 export const reviewBodySchema = z.object({
   outcome: z.enum(REVIEW_OUTCOMES),
   feedback: z.string().max(2000).optional(),
+  // Optional mark, only with outcome 'reviewed'. Both or neither.
+  score: z.number().finite().optional(),
+  max_score: z.number().finite().optional(),
 });
 
 export interface ReviewInput {
   outcome: ReviewOutcome;
   /** Trimmed; null when absent/blank. Required for rejected/needs_correction. */
   feedback: string | null;
+  /** Optional mark; null unless the lecturer graded a reviewed submission. */
+  score: number | null;
+  maxScore: number | null;
 }
 
 export function parseReviewInput(body: unknown): ReviewInput {
@@ -40,7 +46,27 @@ export function parseReviewInput(body: unknown): ReviewInput {
       422
     );
   }
-  return { outcome: parsed.outcome, feedback };
+  const hasScore = parsed.score !== undefined;
+  const hasMax = parsed.max_score !== undefined;
+  if (hasScore !== hasMax) {
+    throw new AppError("Enter both the score and the maximum score, or leave both empty.", 422);
+  }
+  let score: number | null = null;
+  let maxScore: number | null = null;
+  if (hasScore && hasMax) {
+    if (parsed.outcome !== "reviewed") {
+      throw new AppError("A mark can only be given when marking a submission as reviewed.", 422);
+    }
+    if (parsed.max_score! <= 0) {
+      throw new AppError("Maximum score must be greater than zero.", 422);
+    }
+    if (parsed.score! < 0 || parsed.score! > parsed.max_score!) {
+      throw new AppError("Score must be between 0 and the maximum score.", 422);
+    }
+    score = parsed.score!;
+    maxScore = parsed.max_score!;
+  }
+  return { outcome: parsed.outcome, feedback, score, maxScore };
 }
 
 /** Idempotency-Key header: optional, bounded, printable ASCII only. */
@@ -67,6 +93,9 @@ export function mapReviewRpcError(message: string): AppError {
   }
   if (message.includes("REVIEW_FEEDBACK_REQUIRED")) {
     return new AppError("Feedback is required for this review outcome.", 422);
+  }
+  if (message.includes("REVIEW_GRADE_INVALID")) {
+    return new AppError("Score must be between 0 and the maximum score, and only on a reviewed submission.", 422);
   }
   if (message.includes("REVIEW_INVALID_OUTCOME")) {
     return new AppError("Invalid review outcome.", 422);

@@ -75,3 +75,15 @@ export const receiptLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many receipt lookups. Please slow down." },
 });
+
+/** Public tracking lookup (POST /api/submissions/track). Reference +
+ *  identity are both required and errors never reveal which part failed;
+ *  this caps guessing at 20/min/IP while staying far above a student
+ *  checking their mark a few times. */
+export const trackingLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many tracking attempts. Please wait a minute and try again." },
+});

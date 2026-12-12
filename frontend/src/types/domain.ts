@@ -50,6 +50,9 @@ export interface FormField {
   position: number;
 }
 
+/** Lecturer's choice: how students identify + track (reference + this). */
+export type IdentityMode = "email" | "registration" | "email_or_registration";
+
 export interface FormDetail {
   id: string;
   workspace_id: string;
@@ -65,6 +68,7 @@ export interface FormDetail {
   max_files: number;
   allowed_file_types: string[];
   duplicate_policy: "unlimited" | "one_per_email" | "one_per_matric" | "one_per_employee_id" | "one_per_phone";
+  identity_mode?: IdentityMode;
   confirmation_message?: string;
   form_fields: FormField[];
 }
@@ -76,7 +80,10 @@ export interface SubmissionSummary {
   id: string;
   reference_number: string;
   submitter_email: string | null;
+  submitter_registration_number?: string | null;
   submitter_name: string | null;
+  score?: number | null;
+  max_score?: number | null;
   status: "submitted" | "completed" | "flagged";
   review_status: ReviewStatus | null;
   reviewed_at: string | null;
@@ -101,6 +108,8 @@ export interface ReviewHistoryEntry {
     previous_review_status?: ReviewStatus | null;
     new_review_status?: ReviewStatus;
     feedback?: string | null;
+    score?: number | null;
+    max_score?: number | null;
   } | null;
   created_at: string;
 }
@@ -119,6 +128,9 @@ export interface SubmissionDetail {
     id: string;
     reference_number: string;
     submitter_email: string | null;
+    submitter_registration_number?: string | null;
+    score?: number | null;
+    max_score?: number | null;
     status: string;
     review_status: ReviewStatus | null;
     review_feedback: string | null;

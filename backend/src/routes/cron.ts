@@ -106,6 +106,8 @@ cronRouter.post(
           referenceNumber: job.payload.reference_number ?? "",
           outcome: job.payload.outcome ?? "reviewed",
           feedback: job.payload.feedback ?? null,
+          score: job.payload.score ?? null,
+          maxScore: job.payload.max_score ?? null,
           idempotencyKey: job.id,
         }),
       markSent: async (job, providerMessageId) => {

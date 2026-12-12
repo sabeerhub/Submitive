@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import type { InputHTMLAttributes } from "react";
 import clsx from "clsx";
 
@@ -9,7 +9,8 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const TextField = forwardRef<HTMLInputElement, FieldProps>(
   ({ label, error, className, id, ...props }, ref) => {
-    const fieldId = id ?? props.name;
+    const generatedId = useId();
+    const fieldId = id ?? props.name ?? generatedId;
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={fieldId} className="text-sm font-medium text-ink-900">

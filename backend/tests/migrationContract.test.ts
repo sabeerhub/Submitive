@@ -89,3 +89,38 @@ describe("Phase 3E-1 migration contract", () => {
     expect(lower).toContain("rollback: code-only");
   });
 });
+
+const trackingSql = readFileSync(
+  join(here, "../../database/migrations/20261212_tracking_grading.sql"),
+  "utf8"
+);
+const trackingLower = trackingSql.toLowerCase();
+
+describe("Tracking + grading migration contract", () => {
+  it("adds identity_mode with a safe default and guarded check", () => {
+    expect(trackingLower).toContain("add column if not exists identity_mode");
+    expect(trackingLower).toContain("default 'email_or_registration'");
+    expect(trackingLower).toContain("chk_forms_identity_mode");
+  });
+
+  it("adds first-class registration number and grade columns with checks", () => {
+    expect(trackingLower).toContain("add column if not exists submitter_registration_number");
+    expect(trackingLower).toContain("add column if not exists score numeric");
+    expect(trackingLower).toContain("chk_submissions_grade");
+    expect(trackingLower).toContain("score <= max_score");
+  });
+
+  it("replaces apply_review with the graded signature and grade guard", () => {
+    expect(trackingLower).toContain("drop function if exists apply_review(uuid, uuid, text, text, text)");
+    expect(trackingSql).toContain("p_score numeric default null");
+    expect(trackingSql).toContain("REVIEW_GRADE_INVALID");
+    expect(trackingSql).toContain("score = p_score");
+    expect(trackingLower).toContain("revoke execute on function %s from public");
+    expect(trackingLower).toContain("grant execute on function %s to service_role");
+  });
+
+  it("never drops data columns/tables", () => {
+    expect(trackingLower).not.toContain("drop table");
+    expect(trackingLower).not.toContain("drop column");
+  });
+});

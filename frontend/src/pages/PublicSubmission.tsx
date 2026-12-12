@@ -41,6 +41,9 @@ export default function PublicSubmission() {
   const [uploadStage, setUploadStage] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [session, setSession] = useState<SubmissionSession | null>(null);
+  // Tracking identity collected outside form fields when the lecturer's
+  // identity_mode needs an email/reg number the form itself doesn't ask for.
+  const [extraIdentity, setExtraIdentity] = useState({ email: "", registrationNumber: "" });
 
   useEffect(() => {
     if (!slug) return;
@@ -76,6 +79,12 @@ export default function PublicSubmission() {
   const isOpen = data ? data.deadline.isOpen && !countdown.expired : false;
 
   const identityFields = data ? data.form.form_fields.filter((f) => IDENTITY_FIELD_TYPES.has(f.field_type)) : [];
+  const identityMode = data?.form.identity_mode ?? "email_or_registration";
+  const hasEmailField = identityFields.some((f) => f.field_type === "email");
+  const hasRegField = identityFields.some((f) => f.field_type === "matric_number");
+  const needsExtraEmail = identityMode === "email" && !hasEmailField;
+  const needsExtraReg = identityMode === "registration" && !hasRegField;
+  const needsExtraEither = identityMode === "email_or_registration" && !hasEmailField && !hasRegField;
   const contentFields = data ? data.form.form_fields.filter((f) => !IDENTITY_FIELD_TYPES.has(f.field_type)) : [];
 
   const setValue = (fieldId: string, value: string | string[]) => {
@@ -94,6 +103,18 @@ export default function PublicSubmission() {
       if (field.field_type === "email" && typeof v === "string" && v && !EMAIL_RE.test(v)) {
         nextErrors[field.id] = "Enter a valid email address.";
       }
+    }
+    if (needsExtraEmail && !EMAIL_RE.test(extraIdentity.email.trim())) {
+      nextErrors.extraEmail = "Enter your email — you will use it with your reference to track this submission.";
+    }
+    if (needsExtraReg && !extraIdentity.registrationNumber.trim()) {
+      nextErrors.extraReg = "Enter your registration number — you will use it with your reference to track this submission.";
+    }
+    if (needsExtraEither && !extraIdentity.email.trim() && !extraIdentity.registrationNumber.trim()) {
+      nextErrors.extraEither = "Enter your email or registration number — you will use it with your reference to track this submission.";
+    }
+    if (needsExtraEither && extraIdentity.email.trim() && !EMAIL_RE.test(extraIdentity.email.trim())) {
+      nextErrors.extraEmail = "Enter a valid email address.";
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -144,10 +165,13 @@ export default function PublicSubmission() {
       const emailField = identityFields.find((f) => f.field_type === "email");
       const submitterEmail = emailField ? (values[emailField.id] as string | undefined) : undefined;
 
+      const regField = identityFields.find((f) => f.field_type === "matric_number");
+      const submitterReg = regField ? (values[regField.id] as string | undefined) : undefined;
       const res = await api.post<{ submission_id: string; reference_number: string }>("/submissions", {
         form_slug: slug,
         values,
-        submitter_email: submitterEmail,
+        submitter_email: submitterEmail ?? (extraIdentity.email.trim() || undefined),
+        submitter_registration_number: submitterReg ?? (extraIdentity.registrationNumber.trim() || undefined),
       });
       setSession({ submissionId: res.submission_id, referenceNumber: res.reference_number });
       setStep("workspace");
@@ -277,6 +301,34 @@ export default function PublicSubmission() {
                     ))}
                   </div>
 
+                  {(needsExtraEmail || needsExtraEither) && (
+                    <div className="mt-5">
+                      <TextField
+                        label={needsExtraEither ? "Email (for tracking)" : "Email Address *"}
+                        type="email"
+                        value={extraIdentity.email}
+                        error={errors.extraEmail}
+                        onChange={(e) => setExtraIdentity((prev) => ({ ...prev, email: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                  {(needsExtraReg || needsExtraEither) && (
+                    <div className="mt-5">
+                      <TextField
+                        label={needsExtraEither ? "Registration number (for tracking)" : "Registration Number *"}
+                        value={extraIdentity.registrationNumber}
+                        error={errors.extraReg}
+                        onChange={(e) => setExtraIdentity((prev) => ({ ...prev, registrationNumber: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                  {errors.extraEither && <p className="text-xs font-medium text-ink-900 mt-3">Error: {errors.extraEither}</p>}
+                  <p className="text-xs text-ink-400 mt-4">
+                    After submitting you get a reference ID. Keep it with your{" "}
+                    {identityMode === "registration" ? "registration number" : identityMode === "email" ? "email" : "email or registration number"}{" "}
+                    to track your decision and mark.
+                  </p>
+
                   {serverError && <p className="text-sm text-danger-500 mt-4">{serverError}</p>}
 
                   <Button size="lg" className="w-full mt-7" onClick={handleContinue} disabled={submitting}>
@@ -382,6 +434,13 @@ function ClosedNotice({ reason, closesAt }: { reason?: string; closesAt: string 
         {reason === "deadline_passed" || !reason
           ? `The submission deadline was ${new Date(closesAt).toLocaleString()}. Late submissions are not accepted.`
           : "Check back later, or contact the organizer for details."}
+      </p>
+      <p className="text-sm text-ink-600 mt-4">
+        Already submitted?{" "}
+        <a href="/track" className="font-semibold text-primary-700 underline underline-offset-2">
+          Track your submission
+        </a>{" "}
+        with your reference ID.
       </p>
     </div>
   );

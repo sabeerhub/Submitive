@@ -139,7 +139,7 @@ vi.mock("../src/middleware/auth.js", () => ({
 
 vi.mock("../src/middleware/rateLimiter.js", () => {
   const pass = (_req: unknown, _res: unknown, next: () => void) => next();
-  return { apiLimiter: pass, submissionLimiter: pass, receiptLimiter: pass, reviewLimiter: pass, cronLimiter: pass, publicReadLimiter: pass, authLimiter: pass };
+  return { apiLimiter: pass, submissionLimiter: pass, receiptLimiter: pass, reviewLimiter: pass, cronLimiter: pass, publicReadLimiter: pass, authLimiter: pass, trackingLimiter: pass, trackingLimiter: pass };
 });
 
 import { submissionsRouter } from "../src/routes/submissions.js";

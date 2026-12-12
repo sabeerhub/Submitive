@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { CheckCircle2, Printer, Mail, Download } from "lucide-react";
+import { CheckCircle2, Printer, Mail, Download, Search } from "lucide-react";
 import { Button } from "../components/ui/Button.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
 import { api } from "../lib/api.js";
@@ -12,8 +12,9 @@ interface Receipt {
   submitted_at: string;
   completed_at: string | null;
   submitter_email: string | null;
+  submitter_registration_number?: string | null;
   submitter_name: string | null;
-  forms: { title: string; workspace: { name: string } };
+  forms: { title: string; identity_mode?: string; workspace: { name: string } };
 }
 
 export default function SubmissionReceipt() {
@@ -45,6 +46,8 @@ export default function SubmissionReceipt() {
       `Submission ID: ${receipt.reference_number}`,
       receipt.submitter_name ? `Name: ${receipt.submitter_name}` : null,
       receipt.submitter_email ? `Email: ${receipt.submitter_email}` : null,
+      receipt.submitter_registration_number ? `Registration number: ${receipt.submitter_registration_number}` : null,
+      "Track your submission: open the Track page and enter this reference ID with the email or registration number you submitted with.",
       `Submitted At: ${new Date(receipt.completed_at ?? receipt.submitted_at).toLocaleString()}`,
       `Form: ${receipt.forms.title}`,
       `Organization: ${receipt.forms.workspace.name}`,
@@ -101,14 +104,30 @@ export default function SubmissionReceipt() {
         </p>
 
         <div className="text-left bg-stone-50 rounded-control px-4 py-4 mt-6 space-y-2.5 border border-stone-100">
-          <Row label="Submission ID" value={receipt.reference_number} mono />
+          <Row label="Reference ID" value={receipt.reference_number} mono />
           {receipt.submitter_name && <Row label="Name" value={receipt.submitter_name} />}
           {receipt.submitter_email && <Row label="Email" value={receipt.submitter_email} />}
+          {receipt.submitter_registration_number && <Row label="Registration number" value={receipt.submitter_registration_number} />}
           <Row label="Submitted At" value={new Date(receipt.completed_at ?? receipt.submitted_at).toLocaleString()} />
           <Row label="Organization" value={receipt.forms.workspace.name} />
         </div>
 
-        <div className="flex gap-3 mt-6 print:hidden flex-wrap">
+        <p className="text-sm text-ink-600 mt-5">
+          Keep this reference ID safe. With it and the{" "}
+          {receipt.forms.identity_mode === "registration"
+            ? "registration number"
+            : receipt.forms.identity_mode === "email"
+              ? "email"
+              : "email or registration number"}{" "}
+          you submitted with, you can follow up anytime — review decision, lecturer comment and your mark.
+        </p>
+        <Link to={`/track?ref=${encodeURIComponent(receipt.reference_number)}`} className="block mt-4 print:hidden">
+          <Button size="lg" className="w-full">
+            <Search size={16} /> Track your submission
+          </Button>
+        </Link>
+
+        <div className="flex gap-3 mt-4 print:hidden flex-wrap">
           <Button variant="outline" className="flex-1" onClick={handleDownload}>
             <Download size={16} /> Download
           </Button>

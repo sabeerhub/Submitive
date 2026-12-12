@@ -10,6 +10,7 @@ import { ComingSoon } from "./pages/ComingSoon.js";
 import FormBuilder from "./pages/FormBuilder.js";
 import PublicSubmission from "./pages/PublicSubmission.js";
 import SubmissionReceipt from "./pages/SubmissionReceipt.js";
+import TrackSubmission from "./pages/TrackSubmission.js";
 import FormsList from "./pages/dashboard/FormsList.js";
 import Team from "./pages/dashboard/Team.js";
 import Templates from "./pages/dashboard/Templates.js";
@@ -30,6 +31,7 @@ export default function App() {
       {/* Public submission experience — no auth, ever */}
       <Route path="/s/:slug" element={<PublicSubmission />} />
       <Route path="/s/:slug/receipt/:submissionId" element={<SubmissionReceipt />} />
+      <Route path="/track" element={<TrackSubmission />} />
 
       {/* Onboarding */}
       <Route

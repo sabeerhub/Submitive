@@ -30,6 +30,7 @@ const basicsSchema = z.object({
   maxUploadSizeMb: z.coerce.number().int().min(1).max(500),
   maxFiles: z.coerce.number().int().min(1).max(20),
   duplicatePolicy: z.enum(["unlimited", "one_per_email", "one_per_matric", "one_per_employee_id", "one_per_phone"]),
+  identityMode: z.enum(["email", "registration", "email_or_registration"]),
   allowedFileTypes: z.array(z.string()).min(1, "Allow at least one file type"),
 });
 type BasicsValues = z.infer<typeof basicsSchema>;
@@ -69,6 +70,7 @@ export default function FormBuilder() {
       maxUploadSizeMb: 50,
       maxFiles: 5,
       duplicatePolicy: "unlimited",
+      identityMode: "email_or_registration",
       allowedFileTypes: ["pdf", "docx"],
     },
   });
@@ -85,6 +87,7 @@ export default function FormBuilder() {
           maxUploadSizeMb: form.max_upload_size_mb,
           maxFiles: form.max_files,
           duplicatePolicy: form.duplicate_policy,
+          identityMode: form.identity_mode ?? "email_or_registration",
           allowedFileTypes: form.allowed_file_types,
         });
         setFields(form.form_fields.map((f) => ({ ...f, clientId: newClientId() })).sort((a, b) => a.position - b.position));
@@ -105,6 +108,7 @@ export default function FormBuilder() {
           maxUploadSizeMb: form.max_upload_size_mb,
           maxFiles: form.max_files,
           duplicatePolicy: form.duplicate_policy,
+          identityMode: form.identity_mode ?? "email_or_registration",
           allowedFileTypes: form.allowed_file_types,
         });
         setFields(form.form_fields.map((f) => ({ ...f, clientId: newClientId() })).sort((a, b) => a.position - b.position));
@@ -183,6 +187,7 @@ export default function FormBuilder() {
           max_files: values.maxFiles,
           allowed_file_types: values.allowedFileTypes,
           duplicate_policy: values.duplicatePolicy,
+          identity_mode: values.identityMode,
           fields: fieldPayload,
         });
         navigate("/dashboard");
@@ -196,6 +201,7 @@ export default function FormBuilder() {
           max_files: values.maxFiles,
           allowed_file_types: values.allowedFileTypes,
           duplicate_policy: values.duplicatePolicy,
+          identity_mode: values.identityMode,
           fields: fieldPayload,
         });
         setSubmissionUrl(res.submission_url);
@@ -289,6 +295,20 @@ export default function FormBuilder() {
                 <option value="one_per_employee_id">One per employee ID</option>
                 <option value="one_per_phone">One per phone number</option>
               </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink-900">Student identity for tracking</label>
+              <select
+                className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                {...register("identityMode")}
+              >
+                <option value="email_or_registration">Email or registration number</option>
+                <option value="registration">Registration number only</option>
+                <option value="email">Email only</option>
+              </select>
+              <p className="text-xs text-ink-400">
+                Students use this with their reference ID to follow up: decision, your comment and their mark.
+              </p>
             </div>
           </div>
         </Card>

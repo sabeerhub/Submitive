@@ -8,7 +8,7 @@ Every submission receives a unique reference and receipt, and the **server** —
 not the phone clock — enforces the deadline.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-74%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-91%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 </div>
@@ -30,10 +30,15 @@ documents, and event organizers collecting entries.
 3. **Submit** — students enter their details and submit a file, image, text,
    or link from any phone.
 4. **Verify** — each successful submission gets a unique reference
-   (e.g. `SUB-7K4P9X2`) and a receipt. Proof, settled.
-5. **Review** — owner/admin reviewers mark submissions Reviewed, Needs
-   Correction, or Rejected, always with feedback where it matters.
-6. **Expire** — when the deadline passes, the server stops accepting
+   (e.g. `SUB-7K4P-9X2M`) and a receipt. Proof, settled.
+5. **Review** — owner/admin reviewers mark submissions Reviewed (with an
+   optional mark), Needs Correction, or Rejected, always with feedback
+   where it matters.
+6. **Track** — after the deadline, the student enters their reference ID
+   plus the email or registration number they submitted with (the lecturer
+   chooses which) and sees the decision, the lecturer's comment and their
+   mark. No account, nobody else's data.
+7. **Expire** — when the deadline passes, the server stops accepting
    submissions. Changing a phone clock changes nothing.
 
 Submitiv is not a form builder and not an LMS. It does one workflow
@@ -60,8 +65,13 @@ flowchart LR
   including direct API calls
 - **Unique references and receipts** — server-generated, printable, emailable
 - **Lecturer review workflow** — Pending / Reviewed / Needs Correction /
-  Rejected, feedback required for corrections and rejections, full audit
-  history, email notifications with safe retries
+  Rejected, feedback required for corrections and rejections, optional
+  mark (score / max), full audit history, email notifications with safe
+  retries
+- **Student tracking** — reference ID (`SUB-XXXX-XXXX`, unambiguous
+  alphabet, collision-safe by database constraint + retry) plus email or
+  registration number; anti-enumeration errors, rate-limited, mark shown
+  only after review
 - **Multi-organization workspaces** — one lecturer can belong to several
   organizations; data is isolated per workspace and enforced server-side
 - **Submission management** — server-side search, filters, pagination,
@@ -132,10 +142,11 @@ otherwise.
 | Submission management, preview, download | Built |
 | Security audit + Phase 3E-0 fixes | Done, tested |
 | Lecturer review workflow (Phase 3E-1) | Built on `phase-3e1-review` branch |
-| Automated tests | 74 passing (62 backend, 12 frontend) |
+| Automated tests | 91 passing (78 backend, 13 frontend) |
 | Live staging verification | Next gate — not yet run |
 | Public deployment + custom domain | Planned after staging proof |
-| Secure submitter tracking, corrections | Roadmap |
+| Secure submitter tracking + grading | Built on `phase-3e1-review` branch |
+| Corrections / resubmission | Roadmap |
 | Submitiv Quiz (AI-drafted, lecturer-approved) | Roadmap, after pilot |
 
 ## Roadmap
@@ -143,8 +154,8 @@ otherwise.
 1. **Prove it live** — staging verification: real submission, deadline
    rejection, cross-organization block, private download, email delivery
 2. **Pilot** — one lecturer, one real assignment, measured results
-3. **Tracking and corrections** — students check status securely and fix
-   submissions under clear rules
+3. **Corrections** — students fix submissions under clear rules after a
+   needs-correction decision
 4. **Exports, admin, hardening** — safe exports, platform admin, monitoring,
    backups with tested restore
 5. **Submitiv Quiz** — lecturer uploads lecture slides, AI drafts questions,

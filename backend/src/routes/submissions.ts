@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { z } from "zod";
-import { customAlphabet } from "nanoid";
 import { stringify } from "csv-stringify/sync";
 import archiver from "archiver";
 import { requireAuth } from "../middleware/auth.js";
@@ -8,15 +7,22 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase, createSignedUploadUrl, createSignedDownloadUrl, downloadFileBuffer, getStoredFileMetadata } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { assertFormIsOpen } from "../services/deadlineEngine.js";
-import { receiptLimiter, reviewLimiter, submissionLimiter } from "../middleware/rateLimiter.js";
+import { receiptLimiter, reviewLimiter, submissionLimiter, trackingLimiter } from "../middleware/rateLimiter.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
 import { sendSubmissionConfirmation, sendOwnerNewSubmissionNotice } from "../services/email.js";
 import { assertCanReviewSubmission, assertOwnerHasWorkspace, getOwnedSubmission } from "../services/authorization.js";
 import { REVIEW_STATUSES, mapReviewRpcError, parseIdempotencyKey, parseReviewInput } from "../services/review.js";
+import {
+  buildTrackingView,
+  generateReferenceNumber,
+  identityMatches,
+  normalizeEmail,
+  normalizeReference,
+  normalizeRegistrationNumber,
+  type IdentityMode,
+} from "../services/tracking.js";
 
 export const submissionsRouter = Router();
-
-const refIdSuffix = customAlphabet("0123456789", 7);
 
 /** Resolves form_id -> workspace_id and verifies the caller's ownership before any of the /manage routes below touch its data. */
 async function assertOwnerHasForm(ownerId: string, formId: string): Promise<void> {
@@ -36,6 +42,7 @@ const submitSchema = z.object({
   form_slug: z.string(),
   values: z.record(z.string(), z.unknown()),
   submitter_email: z.string().email().optional(),
+  submitter_registration_number: z.string().min(1).max(64).optional(),
 });
 
 /**
@@ -55,7 +62,7 @@ submissionsRouter.post(
 
     const { data: form, error: formError } = await supabase
       .from("forms")
-      .select("id, workspace_id, title, status, opens_at, closes_at, duplicate_policy, form_fields(id, label, is_required, field_type)")
+      .select("id, workspace_id, title, status, opens_at, closes_at, duplicate_policy, identity_mode, form_fields(id, label, is_required, field_type)")
       .eq("slug", body.form_slug)
       .single();
 
@@ -89,29 +96,62 @@ submissionsRouter.post(
     const nameField = form.form_fields.find((f) => f.field_type === "full_name");
     const submitterName = nameField ? body.values[nameField.id] : undefined;
 
-    const referenceNumber = `STV-${new Date().getFullYear()}-${refIdSuffix()}`;
-
-    const { data: submission, error: subError } = await supabase
-      .from("submissions")
-      .insert({
-        form_id: form.id,
-        workspace_id: form.workspace_id,
-        reference_number: referenceNumber,
-        submitter_email: body.submitter_email ?? null,
-        submitter_name: typeof submitterName === "string" ? submitterName : null,
-        dedupe_key: dedupeKey,
-        ip_address: req.ip,
-        user_agent: req.headers["user-agent"],
-      })
-      .select()
-      .single();
-
-    if (subError) {
-      if (subError.code === "23505") {
-        throw new AppError("A submission already exists for this identifier.", 409);
-      }
-      throw new AppError(subError.message, 500);
+    // Tracking identity (lecturer's choice on the form): the email and/or
+    // registration number the student will later type with their reference
+    // to follow up. Values may arrive as first-class body fields or as
+    // identity form fields (email / matric_number); both land in first-class
+    // columns so tracking never has to dig through submission_values.
+    const identityMode = ((form as any).identity_mode ?? "email_or_registration") as IdentityMode;
+    const emailField = form.form_fields.find((f) => f.field_type === "email");
+    const regField = form.form_fields.find((f) => f.field_type === "matric_number");
+    const emailFromField = emailField && typeof body.values[emailField.id] === "string" ? (body.values[emailField.id] as string) : undefined;
+    const regFromField = regField && typeof body.values[regField.id] === "string" ? (body.values[regField.id] as string) : undefined;
+    const submitterEmail = normalizeEmail(body.submitter_email ?? emailFromField);
+    // Stored as the student wrote it (trimmed); comparison normalizes.
+    const registrationNumber = (body.submitter_registration_number ?? regFromField)?.trim().toUpperCase() || null;
+    if (identityMode === "email" && !submitterEmail) {
+      throw new AppError("Enter your email address — you will use it with your reference to track this submission.", 422);
     }
+    if (identityMode === "registration" && !registrationNumber) {
+      throw new AppError("Enter your registration number — you will use it with your reference to track this submission.", 422);
+    }
+    if (identityMode === "email_or_registration" && !submitterEmail && !registrationNumber) {
+      throw new AppError("Enter your email or registration number — you will use it with your reference to track this submission.", 422);
+    }
+
+    // SUB-XXXX-XXXX, crypto-random, unambiguous alphabet. A reference
+    // collision (astronomically unlikely) retries with a fresh reference;
+    // a dedupe collision is the student's duplicate and stays a 409.
+    let submission: any = null;
+    let referenceNumber = "";
+    for (let attempt = 0; attempt < 5 && !submission; attempt++) {
+      referenceNumber = generateReferenceNumber();
+      const { data, error: subError } = await supabase
+        .from("submissions")
+        .insert({
+          form_id: form.id,
+          workspace_id: form.workspace_id,
+          reference_number: referenceNumber,
+          submitter_email: submitterEmail,
+          submitter_registration_number: registrationNumber,
+          submitter_name: typeof submitterName === "string" ? submitterName : null,
+          dedupe_key: dedupeKey,
+          ip_address: req.ip,
+          user_agent: req.headers["user-agent"],
+        })
+        .select()
+        .single();
+      if (!subError) {
+        submission = data;
+      } else if (subError.code === "23505" && /reference_number/.test(subError.message)) {
+        continue;
+      } else if (subError.code === "23505") {
+        throw new AppError("A submission already exists for this identifier.", 409);
+      } else {
+        throw new AppError(subError.message, 500);
+      }
+    }
+    if (!submission) throw new AppError("Could not create your submission. Please try again.", 500);
 
     const valueRows = Object.entries(body.values).map(([field_id, value]) => ({
       submission_id: submission.id,
@@ -480,13 +520,74 @@ submissionsRouter.get(
 
     const { data: submission, error } = await supabase
       .from("submissions")
-      .select("id, reference_number, submitted_at, completed_at, submitter_email, submitter_name, forms(title, workspace_id, workspace:workspaces(name))")
+      .select("id, reference_number, submitted_at, completed_at, submitter_email, submitter_registration_number, submitter_name, forms(title, identity_mode, workspace_id, workspace:workspaces(name))")
       .eq("id", submissionId)
       .eq("reference_number", referenceNumber)
       .single();
 
     if (error || !submission) throw new AppError("Receipt not found", 404);
     res.json({ receipt: submission });
+  })
+);
+
+
+const trackSchema = z.object({
+  reference: z.string().min(1).max(64),
+  identity: z.string().min(1).max(254),
+});
+
+/**
+ * POST /api/submissions/track — public follow-up (Sabeer's idea): reference
+ * ID + the email or registration number used at submission, under the
+ * lecturer's identity_mode. Works after the deadline/link expiry.
+ * Anti-enumeration: wrong reference and wrong identity return the exact
+ * same 404 body, and the response carries no ids, IP, files or other
+ * students' data. Rate-limited per IP.
+ */
+submissionsRouter.post(
+  "/track",
+  trackingLimiter,
+  asyncHandler(async (req, res) => {
+    const body = trackSchema.parse(req.body);
+    const notFound = () =>
+      new AppError("We could not find a submission with that reference and identity. Check both and try again.", 404);
+    const reference = normalizeReference(body.reference);
+    if (!reference) throw notFound();
+
+    const { data: submission, error } = await supabase
+      .from("submissions")
+      .select(
+        "reference_number, status, submitted_at, completed_at, submitter_email, submitter_registration_number, review_status, review_feedback, reviewed_at, score, max_score, forms(title, closes_at, identity_mode, workspace:workspaces(name))"
+      )
+      .eq("reference_number", reference)
+      .maybeSingle();
+    if (error) throw new AppError(error.message, 500);
+    if (!submission) throw notFound();
+
+    const form = (submission as any).forms;
+    const mode = (form?.identity_mode ?? "email_or_registration") as IdentityMode;
+    const matches = identityMatches(mode, body.identity, {
+      email: submission.submitter_email,
+      registrationNumber: (submission as any).submitter_registration_number ?? null,
+    });
+    if (!matches) throw notFound();
+
+    res.json({
+      tracking: buildTrackingView({
+        reference_number: submission.reference_number,
+        status: submission.status,
+        submitted_at: submission.submitted_at,
+        completed_at: submission.completed_at,
+        review_status: submission.review_status,
+        review_feedback: submission.review_feedback,
+        reviewed_at: submission.reviewed_at,
+        score: (submission as any).score ?? null,
+        max_score: (submission as any).max_score ?? null,
+        form_title: form?.title ?? "",
+        closes_at: form?.closes_at ?? "",
+        workspace_name: form?.workspace?.name ?? null,
+      }),
+    });
   })
 );
 
@@ -518,7 +619,7 @@ submissionsRouter.get(
 
     let query = supabase
       .from("submissions")
-      .select("id, reference_number, submitter_email, submitter_name, status, review_status, reviewed_at, submitted_at", {
+      .select("id, reference_number, submitter_email, submitter_registration_number, submitter_name, status, review_status, score, max_score, reviewed_at, submitted_at", {
         count: "exact",
       })
       .eq("form_id", formId)
@@ -682,7 +783,7 @@ submissionsRouter.get(
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "id, reference_number, submitter_email, status, review_status, review_feedback, reviewed_by, reviewed_at, submitted_at, ip_address, form:forms(id, title, form_fields(id, label, field_type, position))"
+        "id, reference_number, submitter_email, submitter_registration_number, status, review_status, review_feedback, score, max_score, reviewed_by, reviewed_at, submitted_at, ip_address, form:forms(id, title, form_fields(id, label, field_type, position))"
       )
       .eq("id", submissionId)
       .single();
@@ -755,6 +856,8 @@ submissionsRouter.patch(
       p_outcome: input.outcome,
       p_feedback: input.feedback,
       p_idempotency_key: idempotencyKey,
+      p_score: input.score,
+      p_max_score: input.maxScore,
     });
     if (error) throw mapReviewRpcError(error.message);
 

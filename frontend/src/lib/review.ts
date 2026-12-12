@@ -47,3 +47,18 @@ export function validateReview(outcome: ReviewOutcome, feedback: string): string
   }
   return null;
 }
+
+/** Optional mark rules, mirroring backend review.ts. Empty strings = no mark. */
+export function validateGrade(outcome: ReviewOutcome, score: string, maxScore: string): string | null {
+  const hasScore = score.trim() !== "";
+  const hasMax = maxScore.trim() !== "";
+  if (!hasScore && !hasMax) return null;
+  if (hasScore !== hasMax) return "Enter both the score and the maximum score, or leave both empty.";
+  if (outcome !== "reviewed") return "A mark can only be given when marking a submission as reviewed.";
+  const s = Number(score);
+  const m = Number(maxScore);
+  if (!Number.isFinite(s) || !Number.isFinite(m)) return "Score and maximum score must be numbers.";
+  if (m <= 0) return "Maximum score must be greater than zero.";
+  if (s < 0 || s > m) return "Score must be between 0 and the maximum score.";
+  return null;
+}
