@@ -5,6 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { assertOwnerHasWorkspace, assertIsWorkspaceOwnerRole, getOwnerWorkspaceIds } from "../services/authorization.js";
+import { bucketDaily, isValidTimeZone, reviewBreakdown, topForms } from "../services/analytics.js";
 
 export const workspacesRouter = Router();
 
@@ -63,52 +64,60 @@ workspacesRouter.post(
   })
 );
 
-/** GET /api/workspaces/:id/analytics?days=30 — daily submission volume + rollups. */
+/**
+ * GET /api/workspaces/:id/analytics?days=30&tz=Africa/Lagos
+ * Real counts from submission rows only — daily volume bucketed in the
+ * caller's timezone, previous-period total for the delta, review-status
+ * breakdown, and top forms. Zeros are real zeros; nothing is seeded.
+ */
 workspacesRouter.get(
   "/:id/analytics",
   asyncHandler(async (req, res) => {
     const workspaceId = z.string().uuid().parse(req.params.id);
     await assertOwnerHasWorkspace(req.owner!.id, workspaceId);
 
-    const days = Math.min(Math.max(Number(req.query.days ?? 30), 7), 90);
-    const since = new Date();
-    since.setDate(since.getDate() - days);
+    const days = Math.min(Math.max(Math.floor(Number(req.query.days ?? 30)) || 30, 7), 90);
+    const timeZone = typeof req.query.tz === "string" && req.query.tz ? req.query.tz : "UTC";
+    if (!isValidTimeZone(timeZone)) {
+      throw new AppError("tz must be a valid IANA timezone, e.g. Africa/Lagos", 400);
+    }
+
+    // Fetch current + previous windows, with slack for timezone offsets;
+    // exact calendar-day bucketing happens in bucketDaily.
+    const now = new Date();
+    const since = new Date(now.getTime() - (days * 2 + 2) * 24 * 60 * 60 * 1000);
 
     const { data: submissions, error } = await supabase
       .from("submissions")
-      .select("submitted_at, form_id")
+      .select("submitted_at, form_id, status, review_status")
       .eq("workspace_id", workspaceId)
       .gte("submitted_at", since.toISOString());
     if (error) throw new AppError(error.message, 500);
 
-    const { count: totalForms } = await supabase
+    const { data: forms, error: formsError } = await supabase
       .from("forms")
-      .select("id", { count: "exact", head: true })
+      .select("id, title, status")
       .eq("workspace_id", workspaceId);
+    if (formsError) throw new AppError(formsError.message, 500);
 
-    const { count: liveForms } = await supabase
-      .from("forms")
-      .select("id", { count: "exact", head: true })
-      .eq("workspace_id", workspaceId)
-      .eq("status", "live");
-
-    // Bucket submissions by calendar day for the trend chart.
-    const buckets = new Map<string, number>();
-    for (let i = 0; i < days; i++) {
-      const d = new Date(since);
-      d.setDate(d.getDate() + i);
-      buckets.set(d.toISOString().slice(0, 10), 0);
-    }
-    for (const s of submissions ?? []) {
-      const key = s.submitted_at.slice(0, 10);
-      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
-    }
+    const { daily, total_submissions, previous_period_total, currentRows } = bucketDaily(
+      submissions ?? [],
+      days,
+      timeZone,
+      now
+    );
+    const titlesById = new Map((forms ?? []).map((f) => [f.id, f.title]));
 
     res.json({
-      daily: Array.from(buckets.entries()).map(([date, count]) => ({ date, count })),
-      total_submissions: submissions?.length ?? 0,
-      total_forms: totalForms ?? 0,
-      live_forms: liveForms ?? 0,
+      daily,
+      total_submissions,
+      previous_period_total,
+      review_status: reviewBreakdown(currentRows),
+      top_forms: topForms(currentRows, titlesById),
+      total_forms: forms?.length ?? 0,
+      live_forms: (forms ?? []).filter((f) => f.status === "live").length,
+      days,
+      timezone: timeZone,
     });
   })
 );
