@@ -85,7 +85,7 @@ export default function Onboarding() {
               <span className="font-mono text-primary-700">{slugPreview}</span>
             </div>
 
-            {serverError && <p className="text-sm text-danger-500">{serverError}</p>}
+            {serverError && <p role="alert" className="text-sm font-medium text-ink-900">{serverError}</p>}
 
             <Button type="submit" size="lg" disabled={isSubmitting} className="w-full mt-1">
               {isSubmitting ? "Setting up…" : "Continue"}

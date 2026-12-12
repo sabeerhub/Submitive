@@ -5,6 +5,7 @@ import { DashboardLayout } from "../../components/DashboardLayout.js";
 import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
 import { EmptyState } from "../../components/EmptyState.js";
+import { ErrorState } from "../../components/ui/ErrorState.js";
 import { SkeletonRows } from "../../components/ui/Skeleton.js";
 import { Table, THead, Th, TBody, Tr, Td } from "../../components/ui/Table.js";
 import { ReviewStatusBadge, SubmissionStatusBadge } from "../../components/ui/Badge.js";
@@ -26,6 +27,8 @@ export default function FormSubmissions() {
   const [reviewFilter, setReviewFilter] = useState("all");
   const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(null);
   const [exporting, setExporting] = useState<"csv" | "zip" | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!id) return;
@@ -41,6 +44,7 @@ export default function FormSubmissions() {
 
   useEffect(() => {
     if (!id) return;
+    setLoadError(false);
     const params = new URLSearchParams({ form_id: id, page: String(page), page_size: String(PAGE_SIZE) });
     if (query) params.set("q", query);
     if (reviewFilter !== "all") params.set("review_status", reviewFilter);
@@ -53,11 +57,8 @@ export default function FormSubmissions() {
         setTotal(res.total);
         if (res.review_counts) setReviewCounts(res.review_counts);
       })
-      .catch(() => {
-        setSubmissions([]);
-        toast.show("Couldn't load submissions.", "error");
-      });
-  }, [id, query, page, reviewFilter]);
+      .catch(() => setLoadError(true));
+  }, [id, query, page, reviewFilter, reloadKey]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -113,7 +114,7 @@ export default function FormSubmissions() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by email or reference…"
               aria-label="Search submissions by email or reference number"
-              className="w-full pl-9 pr-3 py-2 rounded-control border border-stone-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+              className="w-full pl-9 pr-3 min-h-[44px] rounded-control border border-stone-200 text-sm transition-colors duration-fast focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
             />
           </div>
         </div>
@@ -130,8 +131,8 @@ export default function FormSubmissions() {
                 onClick={() => setReviewFilter(filter.value)}
                 className={
                   active
-                    ? "text-sm font-semibold px-3 py-1.5 rounded-full bg-primary-500 text-white transition-colors"
-                    : "text-sm font-medium px-3 py-1.5 rounded-full border border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors"
+                    ? "text-sm font-semibold px-4 min-h-[44px] rounded-full bg-primary-500 text-white transition-colors"
+                    : "text-sm font-medium px-4 min-h-[44px] rounded-full border border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors"
                 }
               >
                 {filter.label}
@@ -141,7 +142,13 @@ export default function FormSubmissions() {
           })}
         </div>
 
-        {submissions === null ? (
+        {loadError ? (
+          <ErrorState
+            title="Submissions could not load"
+            description="This does not mean there are none. Check your connection, then try again."
+            action={<Button onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>}
+          />
+        ) : submissions === null ? (
           <SkeletonRows count={4} height="h-12" />
         ) : submissions.length === 0 ? (
           <EmptyState
@@ -149,8 +156,21 @@ export default function FormSubmissions() {
             title={query || reviewFilter !== "all" ? "No submissions match" : "No submissions yet"}
             description={
               query || reviewFilter !== "all"
-                ? "Try a different search or review filter."
-                : "Once submitters use your link, their responses will show up here in real time."
+                ? "Try a different search or review filter, or clear them to see every submission."
+                : "Share your link and submissions will appear here as students send them."
+            }
+            action={
+              query || reviewFilter !== "all" ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setReviewFilter("all");
+                  }}
+                >
+                  Clear search and filters
+                </Button>
+              ) : undefined
             }
           />
         ) : (

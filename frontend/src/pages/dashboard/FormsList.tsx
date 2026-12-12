@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileStack, Clock, PlusCircle, Copy, Share2 } from "lucide-react";
 import { DashboardLayout } from "../../components/DashboardLayout.js";
 import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
 import { EmptyState } from "../../components/EmptyState.js";
+import { ErrorState } from "../../components/ui/ErrorState.js";
 import { SkeletonRows } from "../../components/ui/Skeleton.js";
 import { StatusBadge } from "../../components/ui/Badge.js";
 import { Tooltip } from "../../components/ui/Tooltip.js";
@@ -20,17 +21,18 @@ export default function FormsList() {
   const toast = useToast();
   const [forms, setForms] = useState<FormSummary[] | null>(null);
   const [shareForm, setShareForm] = useState<FormSummary | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!workspace) return;
+    setLoadError(false);
     api
       .get<{ forms: FormSummary[] }>(`/forms/manage?workspace_id=${workspace.id}`)
       .then((res) => setForms(res.forms))
-      .catch(() => {
-        setForms([]);
-        toast.show("Couldn't load your submission forms.", "error");
-      });
+      .catch(() => setLoadError(true));
   }, [workspace]);
+
+  useEffect(load, [load]);
 
   const copyLink = (slug: string) => {
     navigator.clipboard.writeText(`${location.origin}/s/${slug}`);
@@ -40,7 +42,13 @@ export default function FormsList() {
   return (
     <DashboardLayout title="Submissions">
       <Card>
-        {forms === null ? (
+        {loadError ? (
+          <ErrorState
+            title="Your submission forms could not load"
+            description="This does not mean they are gone. Check your connection, then try again."
+            action={<Button onClick={load}>Try again</Button>}
+          />
+        ) : forms === null ? (
           <SkeletonRows count={4} height="h-16" />
         ) : forms.length === 0 ? (
           <EmptyState
@@ -88,7 +96,7 @@ export default function FormsList() {
                         copyLink(form.slug);
                       }}
                       aria-label={`Copy submission link for ${form.title}`}
-                      className="text-ink-400 hover:text-ink-900 transition-colors"
+                      className="text-ink-400 hover:text-ink-900 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
                     >
                       <Copy size={16} />
                     </button>

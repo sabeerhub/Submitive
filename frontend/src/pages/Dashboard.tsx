@@ -77,6 +77,7 @@ export default function Dashboard() {
   const [forms, setForms] = useState<FormSummary[] | null>(null);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsError, setAnalyticsError] = useState(false);
+  const [formsError, setFormsError] = useState(false);
   const [days, setDays] = useState<number>(30);
 
   const loadAnalytics = useCallback(() => {
@@ -92,13 +93,16 @@ export default function Dashboard() {
       });
   }, [workspace, days]);
 
-  useEffect(() => {
+  const loadForms = useCallback(() => {
     if (!workspace) return;
+    setFormsError(false);
     api
       .get<{ forms: FormSummary[] }>(`/forms/manage?workspace_id=${workspace.id}`)
       .then((res) => setForms(res.forms))
-      .catch(() => setForms([]));
+      .catch(() => setFormsError(true));
   }, [workspace]);
+
+  useEffect(loadForms, [loadForms]);
 
   useEffect(loadAnalytics, [loadAnalytics]);
 
@@ -337,7 +341,13 @@ export default function Dashboard() {
           )}
         </div>
 
-        {forms === null ? (
+        {formsError ? (
+          <div className="py-10 text-center" role="alert">
+            <p className="font-medium text-ink-900">Your forms could not load</p>
+            <p className="text-sm text-ink-600 mt-1 mb-4">This does not mean they are gone. Check your connection and try again.</p>
+            <Button onClick={loadForms}>Try again</Button>
+          </div>
+        ) : forms === null ? (
           <SkeletonRows count={3} />
         ) : forms.length === 0 ? (
           <EmptyState

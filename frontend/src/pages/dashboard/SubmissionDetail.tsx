@@ -38,6 +38,7 @@ export default function SubmissionDetail() {
 
   const load = useCallback(() => {
     if (!submissionId) return Promise.resolve();
+    setLoadError(false);
     return api
       .get<SubmissionDetailType>(`/submissions/manage/${submissionId}`)
       .then(setDetail)
@@ -96,9 +97,16 @@ export default function SubmissionDetail() {
     return (
       <DashboardLayout title="Submission" action={<span />}>
         <ErrorState
-          title="Couldn't load this submission"
-          description="It may have been removed, or you may not have access to it."
-          action={<Button onClick={() => navigate(`/dashboard/forms/${formId}`)}>Back to submissions</Button>}
+          title="This submission could not load"
+          description="It may have been removed, you may not have access to it, or your connection dropped. Try again first."
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button onClick={load}>Try again</Button>
+              <Button variant="outline" onClick={() => navigate(`/dashboard/forms/${formId}`)}>
+                Back to submissions
+              </Button>
+            </div>
+          }
         />
       </DashboardLayout>
     );

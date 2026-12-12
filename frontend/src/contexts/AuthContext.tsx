@@ -15,6 +15,8 @@ interface AuthContextValue {
   activeWorkspace: Workspace | null;
   setActiveWorkspaceId: (id: string) => void;
   loading: boolean;
+  /** True when signed in but the workspace load failed (offline/server). */
+  loadError: boolean;
   refreshOwner: () => Promise<void>;
 }
 
@@ -28,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     typeof window !== "undefined" ? localStorage.getItem(ACTIVE_WORKSPACE_KEY) : null
   );
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const setActiveWorkspaceId = useCallback((id: string) => {
     setActiveWorkspaceIdState(id);
@@ -50,9 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { owner, workspaces } = await api.get<{ owner: Owner; workspaces: Workspace[] }>("/auth/me");
       setOwner(owner);
       setWorkspaces(workspaces);
+      setLoadError(false);
     } catch {
-      setOwner(null);
-      setWorkspaces([]);
+      // Keep the signed-in user; flag the failure so screens can offer
+      // retry instead of wrongly sending them to onboarding as if they
+      // had no workspace.
+      setLoadError(true);
     }
   }, []);
 
@@ -72,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ firebaseUser, owner, workspaces, activeWorkspace, setActiveWorkspaceId, loading, refreshOwner }}
+      value={{ firebaseUser, owner, workspaces, activeWorkspace, setActiveWorkspaceId, loading, loadError, refreshOwner }}
     >
       {children}
     </AuthContext.Provider>

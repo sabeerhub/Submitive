@@ -28,7 +28,7 @@ export const submissionsRouter = Router();
 async function assertOwnerHasForm(ownerId: string, formId: string): Promise<void> {
   const { data: form, error } = await supabase.from("forms").select("workspace_id").eq("id", formId).maybeSingle();
   if (error) throw new AppError(error.message, 500);
-  if (!form) throw new AppError("Not found", 404);
+  if (!form) throw new AppError("We could not find that.", 404);
   await assertOwnerHasWorkspace(ownerId, form.workspace_id);
 }
 
@@ -66,7 +66,7 @@ submissionsRouter.post(
       .eq("slug", body.form_slug)
       .single();
 
-    if (formError || !form) throw new AppError("Submission form not found", 404);
+    if (formError || !form) throw new AppError("This submission link does not exist.", 404);
 
     // Layer 2 of 3 in the deadline engine (layer 1 is the GET the client
     // used to render the page; layer 3 is the DB constraint/trigger).
@@ -75,7 +75,7 @@ submissionsRouter.post(
     for (const field of form.form_fields) {
       if (!IDENTITY_FIELD_TYPES.has(field.field_type)) continue;
       if (field.is_required && !(field.id in body.values)) {
-        throw new AppError(`Missing required field: ${field.label}`, 422);
+        throw new AppError(`Please fill in: ${field.label}.`, 422);
       }
     }
 
@@ -146,7 +146,7 @@ submissionsRouter.post(
       } else if (subError.code === "23505" && /reference_number/.test(subError.message)) {
         continue;
       } else if (subError.code === "23505") {
-        throw new AppError("A submission already exists for this identifier.", 409);
+        throw new AppError("A submission with your email or registration number is already recorded for this assignment.", 409);
       } else {
         throw new AppError(subError.message, 500);
       }
@@ -207,7 +207,7 @@ submissionsRouter.patch(
       )
       .eq("id", submissionId)
       .single();
-    if (subErr || !submission) throw new AppError("Submission not found", 404);
+    if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
 
     if (submission.status === "completed") {
       // Already finalized (e.g. a retried request) — return the same result
@@ -242,7 +242,7 @@ submissionsRouter.patch(
     for (const field of form.form_fields as Array<{ id: string; label: string; is_required: boolean; field_type: string }>) {
       if (!field.is_required) continue;
       const satisfied = field.field_type === "file_upload" ? fieldsWithFiles.has(field.id) : answeredFieldIds.has(field.id);
-      if (!satisfied) throw new AppError(`Missing required field: ${field.label}`, 422);
+      if (!satisfied) throw new AppError(`Please fill in: ${field.label}.`, 422);
     }
 
     const valueRows = Object.entries(body.values).map(([field_id, value]) => ({
@@ -315,7 +315,7 @@ submissionsRouter.post(
       .select("id, form_id, workspace_id, forms(status, opens_at, closes_at, max_upload_size_mb, max_files, allowed_file_types)")
       .eq("id", submissionId)
       .single();
-    if (subErr || !submission) throw new AppError("Submission not found", 404);
+    if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
 
     const form = (submission as any).forms;
     assertFormIsOpen(form);
@@ -334,15 +334,15 @@ submissionsRouter.post(
       safeFilename.includes("%") ||
       /[\u0000-\u001f\u007f]/.test(safeFilename)
     ) {
-      throw new AppError("Invalid file name.", 422);
+      throw new AppError("That file name cannot be used. Rename the file simply, then choose it again.", 422);
     }
 
     const ext = safeFilename.split(".").pop()?.toLowerCase() ?? "";
     if (!form.allowed_file_types.includes(ext)) {
-      throw new AppError(`File type .${ext} is not allowed for this submission.`, 422);
+      throw new AppError(`This file is a .${ext} file, which is not accepted here. Please choose an allowed file type.`, 422);
     }
     if (body.size_bytes > form.max_upload_size_mb * 1024 * 1024) {
-      throw new AppError(`File exceeds the ${form.max_upload_size_mb}MB limit.`, 422);
+      throw new AppError(`This file is over the ${form.max_upload_size_mb}MB limit. Please choose a smaller file.`, 422);
     }
 
     const { count } = await supabase
@@ -350,7 +350,7 @@ submissionsRouter.post(
       .select("id", { count: "exact", head: true })
       .eq("submission_id", submissionId);
     if ((count ?? 0) >= form.max_files) {
-      throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
+      throw new AppError(`This submission accepts at most ${form.max_files} files. Remove one before adding another.`, 422);
     }
 
     const path = `${submission.workspace_id}/${submission.form_id}/${submissionId}/${Date.now()}-${safeFilename}`;
@@ -402,7 +402,7 @@ submissionsRouter.post(
       )
       .eq("id", submissionId)
       .single();
-    if (error || !submission) throw new AppError("Submission not found", 404);
+    if (error || !submission) throw new AppError("We could not find that submission.", 404);
 
     const form = (submission as any).forms;
     assertFormIsOpen(form);
@@ -423,7 +423,7 @@ submissionsRouter.post(
       /[\u0000-\u001f\u007f]/.test(remainder) ||
       remainder.split("/").some((seg) => seg === ".." || seg === "." || seg === "")
     ) {
-      throw new AppError("Invalid file path.", 400);
+      throw new AppError("That upload could not be completed. Please choose the file again.", 400);
     }
 
     if (body.field_id) {
@@ -434,7 +434,7 @@ submissionsRouter.post(
         .eq("form_id", submission.form_id)
         .maybeSingle();
       if (fieldError) throw new AppError(fieldError.message, 500);
-      if (!field) throw new AppError("Field does not belong to this form.", 422);
+      if (!field) throw new AppError("That answer does not belong to this form. Refresh the page and try again.", 422);
     }
 
     // Idempotent retry: the same path already registered for this submission
@@ -455,20 +455,20 @@ submissionsRouter.post(
       .select("id", { count: "exact", head: true })
       .eq("submission_id", submissionId);
     if ((count ?? 0) >= form.max_files) {
-      throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
+      throw new AppError(`This submission accepts at most ${form.max_files} files. Remove one before adding another.`, 422);
     }
 
     // Verify the object truly exists in storage and take its real metadata.
     const stored = await getStoredFileMetadata(body.path);
     if (!stored) {
-      throw new AppError("Uploaded file was not found in storage.", 404);
+      throw new AppError("Your file did not finish uploading. Please choose it and try again.", 404);
     }
     if (stored.size > form.max_upload_size_mb * 1024 * 1024) {
-      throw new AppError(`File exceeds the ${form.max_upload_size_mb}MB limit.`, 422);
+      throw new AppError(`This file is over the ${form.max_upload_size_mb}MB limit. Please choose a smaller file.`, 422);
     }
     const ext = body.path.split(".").pop()?.toLowerCase() ?? "";
     if (!form.allowed_file_types.includes(ext)) {
-      throw new AppError(`File type .${ext} is not allowed for this submission.`, 422);
+      throw new AppError(`This file is a .${ext} file, which is not accepted here. Please choose an allowed file type.`, 422);
     }
 
     // Phase 3E-1 (D6): count + insert + storage accounting now happen in
@@ -490,16 +490,16 @@ submissionsRouter.post(
     });
     if (registerError) {
       if (registerError.message.includes("FILE_LIMIT_REACHED")) {
-        throw new AppError(`Maximum of ${form.max_files} files reached for this submission.`, 422);
+        throw new AppError(`This submission accepts at most ${form.max_files} files. Remove one before adding another.`, 422);
       }
       if (registerError.message.includes("FILE_INVALID_PATH")) {
-        throw new AppError("Invalid file path.", 400);
+        throw new AppError("That upload could not be completed. Please choose the file again.", 400);
       }
       if (registerError.message.includes("FILE_FIELD_MISMATCH")) {
-        throw new AppError("Field does not belong to this form.", 422);
+        throw new AppError("That answer does not belong to this form. Refresh the page and try again.", 422);
       }
       if (registerError.message.includes("FILE_PATH_CONFLICT")) {
-        throw new AppError("This file is already registered to another submission.", 409);
+        throw new AppError("This file was already used in another submission.", 409);
       }
       throw new AppError(registerError.message, 500);
     }
@@ -525,7 +525,7 @@ submissionsRouter.get(
       .eq("reference_number", referenceNumber)
       .single();
 
-    if (error || !submission) throw new AppError("Receipt not found", 404);
+    if (error || !submission) throw new AppError("We could not find this receipt.", 404);
     res.json({ receipt: submission });
   })
 );
@@ -789,7 +789,7 @@ submissionsRouter.get(
       )
       .eq("id", submissionId)
       .single();
-    if (error || !submission) throw new AppError("Submission not found", 404);
+    if (error || !submission) throw new AppError("We could not find that submission.", 404);
 
     // Phase 3E-1: review history from the audit log (newest first).
     // Workspace-scoped as well as submission-scoped, matching the

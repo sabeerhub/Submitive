@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lock, UploadCloud, ArrowLeft, ArrowRight } from "lucide-react";
+import { UploadCloud, ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { Button } from "../components/ui/Button.js";
 import { TextField } from "../components/ui/TextField.js";
 import { RichTextEditor } from "../components/ui/RichTextEditor.js";
@@ -10,6 +10,10 @@ import { Badge } from "../components/ui/Badge.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
 import { useCountdown } from "../hooks/useCountdown.js";
 import { api } from "../lib/api.js";
+import { ApiError, friendlyError, isRetryable } from "../lib/errors.js";
+import { StatePage, InlineError } from "../components/StatePage.js";
+import { ClockCharacter } from "../components/ui/ClockCharacter.js";
+import { Link } from "react-router-dom";
 import { uploadFileToSignedUrl } from "../lib/storage.js";
 import { IDENTITY_FIELD_TYPES } from "../types/domain.js";
 import type { FormDetail } from "../types/domain.js";
@@ -33,25 +37,36 @@ export default function PublicSubmission() {
   const navigate = useNavigate();
   const [data, setData] = useState<FormResponse | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [duplicate, setDuplicate] = useState(false);
   const [step, setStep] = useState<Step>("identity");
   const [values, setValues] = useState<Record<string, string | string[]>>({});
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [uploadStage, setUploadStage] = useState<string | null>(null);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const uploadStageRef = useRef<string | null>(null);
+  const [serverError, setServerError] = useState<{ message: string; retry: boolean } | null>(null);
   const [session, setSession] = useState<SubmissionSession | null>(null);
   // Tracking identity collected outside form fields when the lecturer's
   // identity_mode needs an email/reg number the form itself doesn't ask for.
   const [extraIdentity, setExtraIdentity] = useState({ email: "", registrationNumber: "" });
 
-  useEffect(() => {
+  const loadForm = () => {
     if (!slug) return;
+    setLoadError(null);
     api
       .get<FormResponse>(`/forms/${slug}`)
       .then(setData)
-      .catch(() => setNotFound(true));
-  }, [slug]);
+      .catch((err) => {
+        // A wrong link and a lost connection are different problems with
+        // different next steps — never show "doesn't exist" for offline.
+        if (err instanceof ApiError && err.kind === "not_found") setNotFound(true);
+        else setLoadError(err);
+      });
+  };
+
+  useEffect(loadForm, [slug]);
 
   // Restore an in-progress session (identity already saved) if the submitter
   // refreshes or briefly navigates away — the whole point of persisting this
@@ -133,15 +148,19 @@ export default function PublicSubmission() {
         if (file) {
           const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
           if (!data.form.allowed_file_types.includes(ext)) {
-            nextErrors[field.id] = `.${ext} isn't allowed. Use: ${data.form.allowed_file_types.map((t) => `.${t}`).join(", ")}`;
+            nextErrors[field.id] = `This file is a .${ext} file, which is not accepted here. Please choose one of: ${data.form.allowed_file_types.map((t) => `.${t}`).join(", ")}.`;
           } else if (file.size > data.form.max_upload_size_mb * 1024 * 1024) {
-            nextErrors[field.id] = `File exceeds the ${data.form.max_upload_size_mb}MB limit.`;
+            nextErrors[field.id] = `This file is ${(file.size / 1024 / 1024).toFixed(1)}MB, over the ${data.form.max_upload_size_mb}MB limit. Please choose a smaller file.`;
           }
         }
       } else if (field.is_required) {
         const v = values[field.id];
         if (!v || (Array.isArray(v) && v.length === 0)) nextErrors[field.id] = "This field is required.";
       }
+    }
+    const chosenFiles = contentFields.filter((f) => f.field_type === "file_upload" && files[f.id]).length;
+    if (chosenFiles > data.form.max_files) {
+      nextErrors.tooManyFiles = `You chose ${chosenFiles} files, but this submission accepts at most ${data.form.max_files}. Remove ${chosenFiles - data.form.max_files} file${chosenFiles - data.form.max_files === 1 ? "" : "s"} and try again.`;
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -176,7 +195,11 @@ export default function PublicSubmission() {
       setSession({ submissionId: res.submission_id, referenceNumber: res.reference_number });
       setStep("workspace");
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      if (err instanceof ApiError && err.kind === "conflict") {
+        setDuplicate(true);
+      } else {
+        setServerError({ message: friendlyError(err), retry: isRetryable(err) });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -195,6 +218,7 @@ export default function PublicSubmission() {
         const file = files[field.id];
         if (!file) continue;
         setUploadStage(`Uploading ${file.name}…`);
+        uploadStageRef.current = `Uploading ${file.name}…`;
         const signed = await api.post<{ signed_url: string; token: string; path: string }>(
           `/submissions/${session.submissionId}/files/sign`,
           { field_id: field.id, filename: file.name, mime_type: file.type || "application/octet-stream", size_bytes: file.size }
@@ -209,7 +233,8 @@ export default function PublicSubmission() {
         });
       }
 
-      setUploadStage("Finalizing your submission…");
+      setUploadStage("Finishing your submission…");
+      uploadStageRef.current = "Finishing your submission…";
       const contentValues = Object.fromEntries(
         contentFields.filter((f) => f.field_type !== "file_upload").map((f) => [f.id, values[f.id]]).filter(([, v]) => v !== undefined)
       );
@@ -220,18 +245,83 @@ export default function PublicSubmission() {
       sessionStorage.removeItem(`submitiv:${slug}`);
       navigate(`/s/${slug}/receipt/${session.submissionId}?ref=${session.referenceNumber}`);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      // Entered answers and chosen files stay exactly as they are — the
+      // student only taps Try again, never re-types anything.
+      const stage = uploadStageRef.current;
+      const prefix = stage?.startsWith("Uploading")
+        ? `${stage.replace("Uploading ", "").replace("…", "")} did not finish uploading. `
+        : "";
+      setServerError({
+        message: `${prefix}${friendlyError(err)} Your answers and files are still here.`,
+        retry: true,
+      });
     } finally {
       setSubmitting(false);
       setUploadStage(null);
+      uploadStageRef.current = null;
     }
   };
 
   if (notFound) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-paper">
-        <p className="text-ink-600">This submission link doesn't exist.</p>
-      </div>
+      <StatePage
+        pose="lost"
+        title="This submission link does not exist"
+        description="The link may be old, or one letter may be wrong. Ask your lecturer for the correct link, or check the message where you received it."
+        action={
+          <Link to="/track">
+            <Button size="lg">
+              <Search size={16} /> Track a submission
+            </Button>
+          </Link>
+        }
+        secondaryAction={
+          <Link to="/" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary-700 hover:underline underline-offset-2">
+            Go to Submitiv home
+          </Link>
+        }
+      />
+    );
+  }
+
+  if (loadError) {
+    return (
+      <StatePage
+        pose="offline"
+        title="We could not load this submission"
+        description={friendlyError(loadError)}
+        action={
+          <Button size="lg" onClick={loadForm}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (duplicate) {
+    return (
+      <StatePage
+        pose="duplicate"
+        title="You have already submitted"
+        description="A submission with your email or registration number is already recorded for this assignment, so a second one cannot be sent. If you kept your reference ID, you can follow its decision and mark."
+        action={
+          <Link to="/track">
+            <Button size="lg">
+              <Search size={16} /> Track your submission
+            </Button>
+          </Link>
+        }
+        secondaryAction={
+          <button
+            type="button"
+            onClick={() => setDuplicate(false)}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary-700 hover:underline underline-offset-2"
+          >
+            This is not me — go back
+          </button>
+        }
+      />
     );
   }
 
@@ -271,7 +361,7 @@ export default function PublicSubmission() {
           className="bg-white rounded-card shadow-md border border-stone-100 p-8"
         >
           {!isOpen ? (
-            <ClosedNotice reason={data.deadline.reason} closesAt={form.closes_at} />
+            <ClosedNotice reason={data.deadline.reason} closesAt={form.closes_at} opensAt={form.opens_at} />
           ) : (
             <AnimatePresence mode="wait">
               {step === "identity" ? (
@@ -329,7 +419,7 @@ export default function PublicSubmission() {
                     to track your decision and mark.
                   </p>
 
-                  {serverError && <p className="text-sm text-danger-500 mt-4">{serverError}</p>}
+                  {serverError && <InlineError message={serverError.message} onRetry={serverError.retry ? handleContinue : undefined} />}
 
                   <Button size="lg" className="w-full mt-7" onClick={handleContinue} disabled={submitting}>
                     {submitting ? "Checking…" : "Continue"}
@@ -390,7 +480,8 @@ export default function PublicSubmission() {
                     ))}
                   </div>
 
-                  {serverError && <p className="text-sm text-danger-500 mt-4">{serverError}</p>}
+                  {errors.tooManyFiles && <InlineError message={errors.tooManyFiles} />}
+                  {serverError && <InlineError message={serverError.message} onRetry={serverError.retry ? handleSubmitAssignment : undefined} />}
 
                   <div className="flex gap-3 mt-7">
                     <Button variant="outline" onClick={() => setStep("identity")} disabled={submitting}>
@@ -414,34 +505,56 @@ export default function PublicSubmission() {
   );
 }
 
-function ClosedNotice({ reason, closesAt }: { reason?: string; closesAt: string }) {
-  const message =
+function ClosedNotice({
+  reason,
+  closesAt,
+  opensAt,
+}: {
+  reason?: string;
+  closesAt: string;
+  opensAt: string | null;
+}) {
+  const copy =
     reason === "not_yet_open"
-      ? "This submission hasn't opened yet."
+      ? {
+          title: "This submission has not opened yet",
+          body: opensAt
+            ? `It opens on ${new Date(opensAt).toLocaleString()}. Come back then with this same link.`
+            : "Come back later with this same link.",
+        }
       : reason === "draft"
-        ? "This submission isn't published yet."
-        : reason === "closed"
-          ? "This submission has been closed by its organizer."
-          : "Submission Closed";
+        ? {
+            title: "This submission is not published yet",
+            body: "Your lecturer has not opened it for submissions. Ask them for the live link when it is ready.",
+          }
+        : reason === "archived"
+          ? {
+              title: "This submission is archived",
+              body: "It is no longer accepting submissions. If you submitted before, your record and mark are still safe to track.",
+            }
+          : reason === "closed"
+            ? {
+                title: "This submission is closed",
+                body: "Your lecturer closed it, so nothing more can be sent. If you submitted before, you can still follow your decision and mark.",
+              }
+            : {
+                title: "The deadline has passed",
+                body: `Submissions closed on ${new Date(closesAt).toLocaleString()}. Late submissions are not accepted, so nothing more can be sent here.`,
+              };
 
   return (
-    <div className="text-center py-10">
-      <div className="mx-auto h-12 w-12 rounded-full bg-danger-500/10 flex items-center justify-center mb-4">
-        <Lock className="text-danger-500" size={22} />
+    <div className="text-center py-10" role="status">
+      <div className="flex justify-center mb-1">
+        <ClockCharacter pose="closed" size={132} />
       </div>
-      <h2 className="font-semibold text-lg text-ink-900">{message}</h2>
-      <p className="text-sm text-ink-600 mt-2">
-        {reason === "deadline_passed" || !reason
-          ? `The submission deadline was ${new Date(closesAt).toLocaleString()}. Late submissions are not accepted.`
-          : "Check back later, or contact the organizer for details."}
-      </p>
-      <p className="text-sm text-ink-600 mt-4">
-        Already submitted?{" "}
-        <a href="/track" className="font-semibold text-primary-700 underline underline-offset-2">
-          Track your submission
-        </a>{" "}
-        with your reference ID.
-      </p>
+      <h2 className="font-semibold text-lg text-ink-900">{copy.title}</h2>
+      <p className="text-sm text-ink-600 mt-2 max-w-sm mx-auto leading-relaxed">{copy.body}</p>
+      <Link to="/track" className="inline-block mt-6">
+        <Button size="lg">
+          <Search size={16} /> Track your submission
+        </Button>
+      </Link>
+      <p className="text-xs text-ink-400 mt-3">Use the reference ID from your receipt, with your email or registration number.</p>
     </div>
   );
 }

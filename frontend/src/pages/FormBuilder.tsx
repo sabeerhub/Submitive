@@ -62,6 +62,7 @@ export default function FormBuilder() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(!isEditing && !templateId);
   const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const {
     register,
@@ -83,6 +84,7 @@ export default function FormBuilder() {
 
   useEffect(() => {
     if (!isEditing) return;
+    setLoadError(false);
     api
       .get<{ form: FormDetail }>(`/forms/manage/${id}`)
       .then(({ form }) => {
@@ -103,10 +105,11 @@ export default function FormBuilder() {
         setLoaded(true);
       })
       .catch(() => setLoadError(true));
-  }, [id, isEditing, reset]);
+  }, [id, isEditing, reset, reloadKey]);
 
   useEffect(() => {
     if (!templateId || isEditing) return;
+    setLoadError(false);
     api
       .get<{ form: FormDetail }>(`/forms/manage/${templateId}`)
       .then(({ form }) => {
@@ -127,7 +130,7 @@ export default function FormBuilder() {
         setLoaded(true);
       })
       .catch(() => setLoadError(true));
-  }, [templateId, isEditing, reset]);
+  }, [templateId, isEditing, reset, reloadKey]);
 
   const selectedTypes = watch("allowedFileTypes") ?? [];
   const toggleType = (type: string) => {
@@ -250,9 +253,16 @@ export default function FormBuilder() {
     return (
       <DashboardLayout title="Submission not found" action={<span />}>
         <ErrorState
-          title="Couldn't load this submission"
-          description="It may have been deleted, or you may not have access to it."
-          action={<Button onClick={() => navigate("/dashboard/forms")}>Back to submissions</Button>}
+          title="This submission form could not load"
+          description="It may have been deleted, you may not have access to it, or your connection dropped. Try again first — nothing you saved is changed."
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>
+              <Button variant="outline" onClick={() => navigate("/dashboard/forms")}>
+                Back to submissions
+              </Button>
+            </div>
+          }
         />
       </DashboardLayout>
     );
@@ -410,7 +420,7 @@ export default function FormBuilder() {
           </div>
         </Card>
 
-        {serverError && <p className="text-sm text-danger-500">{serverError}</p>}
+        {serverError && <p role="alert" className="text-sm font-medium text-ink-900">{serverError}</p>}
 
         <div className="flex justify-end gap-3 pb-8">
           <Button type="button" variant="outline" onClick={() => navigate("/dashboard")}>

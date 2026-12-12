@@ -11,9 +11,11 @@ export class AppError extends Error {
 
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof ZodError) {
+    // Name the first real problem in plain words; field paths and zod
+    // internals stay server-side.
+    const first = err.issues[0];
     return res.status(422).json({
-      error: "Validation failed",
-      details: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      error: first ? first.message : "Something in the form needs fixing. Check it and try again.",
     });
   }
 
@@ -31,5 +33,5 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 
   // Unknown error — never leak internals to the client.
   console.error(`[unhandled] ${req.method} ${req.path}:`, err);
-  return res.status(500).json({ error: "Internal server error" });
+  return res.status(500).json({ error: "Something went wrong on our side. Please try again." });
 }

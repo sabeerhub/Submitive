@@ -6,6 +6,7 @@ import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
 import { SkeletonRows } from "../../components/ui/Skeleton.js";
 import { EmptyState } from "../../components/EmptyState.js";
+import { ErrorState } from "../../components/ui/ErrorState.js";
 import { useAuth } from "../../contexts/AuthContext.js";
 import { api } from "../../lib/api.js";
 import type { FormSummary } from "../../types/domain.js";
@@ -14,11 +15,18 @@ export default function Templates() {
   const { activeWorkspace } = useAuth();
   const navigate = useNavigate();
   const [forms, setForms] = useState<FormSummary[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
+  const load = () => {
     if (!activeWorkspace) return;
-    api.get<{ forms: FormSummary[] }>(`/forms/manage?workspace_id=${activeWorkspace.id}`).then((res) => setForms(res.forms));
-  }, [activeWorkspace]);
+    setLoadError(false);
+    api
+      .get<{ forms: FormSummary[] }>(`/forms/manage?workspace_id=${activeWorkspace.id}`)
+      .then((res) => setForms(res.forms))
+      .catch(() => setLoadError(true));
+  };
+
+  useEffect(load, [activeWorkspace]);
 
   return (
     <DashboardLayout title="Templates" action={<span />}>
@@ -28,7 +36,13 @@ export default function Templates() {
         </p>
 
         <Card>
-          {forms === null ? (
+          {loadError ? (
+            <ErrorState
+              title="Your forms could not load"
+              description="Check your connection, then try again."
+              action={<Button onClick={load}>Try again</Button>}
+            />
+          ) : forms === null ? (
             <SkeletonRows count={3} height="h-14" />
           ) : forms.length === 0 ? (
             <EmptyState

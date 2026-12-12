@@ -65,6 +65,11 @@ export default function Login() {
         >
           <h1 className="text-2xl font-display text-ink-900">Welcome back</h1>
           <p className="text-ink-600 text-sm mt-1.5">Log in to manage your submissions.</p>
+          {(location.state as { reason?: string } | null)?.reason === "session-expired" && (
+            <p role="alert" className="mt-4 rounded-control border border-stone-200 border-l-4 border-l-primary-600 px-4 py-3 text-sm text-ink-900">
+              Your session expired, so we logged you out for safety. Log in again and we will take you back to where you were.
+            </p>
+          )}
 
           <Button
             type="button"
@@ -99,7 +104,7 @@ export default function Login() {
               </Link>
             </div>
 
-            {serverError && <p className="text-sm text-danger-500">{serverError}</p>}
+            {serverError && <p role="alert" className="text-sm font-medium text-ink-900">{serverError}</p>}
 
             <Button type="submit" size="lg" disabled={isSubmitting} className="w-full mt-1">
               {isSubmitting ? "Logging in…" : "Log in"}

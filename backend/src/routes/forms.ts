@@ -203,7 +203,7 @@ formsRouter.get(
       .eq("slug", req.params.slug)
       .single();
 
-    if (error || !form) throw new AppError("Submission form not found", 404);
+    if (error || !form) throw new AppError("This submission link does not exist.", 404);
 
     const deadline = getDeadlineState(form);
     res.json({ form, deadline });

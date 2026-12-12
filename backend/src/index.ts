@@ -46,7 +46,7 @@ app.use("/api/submissions", submissionsRouter);
 app.use("/api/cron", cronRouter);
 
 // 404 for unmatched API routes
-app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
+app.use("/api", (_req, res) => res.status(404).json({ error: "We could not find that." }));
 
 app.use(errorHandler);
 

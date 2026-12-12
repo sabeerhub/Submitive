@@ -8,7 +8,7 @@ Every submission receives a unique reference and receipt, and the **server** —
 not the phone clock — enforces the deadline.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-106%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-122%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 </div>

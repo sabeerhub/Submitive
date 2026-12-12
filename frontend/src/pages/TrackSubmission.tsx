@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button.js";
 import { TextField } from "../components/ui/TextField.js";
 import { Wordmark } from "../components/ui/Wordmark.js";
 import { api } from "../lib/api.js";
+import { ApiError, friendlyError } from "../lib/errors.js";
 import { saveTrackingSession, type Tracking } from "../lib/tracking.js";
 
 /**
@@ -34,7 +35,16 @@ export default function TrackSubmission() {
       saveTrackingSession(session);
       navigate("/track/status", { state: session });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      // Wrong reference and wrong identity must read identically, so
+      // nobody can probe which part failed. Other failures (offline,
+      // rate limit, server) get their own plain next step.
+      if (err instanceof ApiError && err.kind === "not_found") {
+        setError(
+          "We could not find a submission with that reference and identity. Check both exactly as they were on your receipt, then try again."
+        );
+      } else {
+        setError(friendlyError(err));
+      }
     } finally {
       setChecking(false);
     }
@@ -80,7 +90,10 @@ export default function TrackSubmission() {
           </div>
 
           {error && (
-            <p role="alert" className="text-sm font-medium text-ink-900 mt-4">
+            <p
+              role="alert"
+              className="mt-4 rounded-control border border-stone-200 border-l-4 border-l-primary-600 px-4 py-3 text-sm text-ink-900"
+            >
               {error}
             </p>
           )}

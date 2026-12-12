@@ -6,7 +6,7 @@ export const apiLimiter = rateLimit({
   max: Number(process.env.RATE_LIMIT_MAX ?? 600),
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Please try again later." },
+  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
 });
 
 /** Tighter limit on the public submission endpoint to deter form-spam/abuse,
@@ -16,7 +16,7 @@ export const submissionLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many submission attempts. Please slow down." },
+  message: { error: "Too many submission tries in a short time. Please wait a minute, then try again." },
 });
 
 /** Phase 3E-1 review action (PATCH /api/submissions/manage/:id/review).
@@ -28,7 +28,7 @@ export const reviewLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many review actions. Please slow down." },
+  message: { error: "Too many review actions in a short time. Please wait a minute, then try again." },
 });
 
 /** Phase 3E-1 cron endpoints (deadline reminders + notification dispatch).
@@ -50,7 +50,7 @@ export const publicReadLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Please slow down." },
+  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
 });
 
 /** Auth bootstrap/profile calls: 60 requests/min/IP, far above a real
@@ -60,7 +60,7 @@ export const authLimiter = rateLimit({
   max: 60,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Please slow down." },
+  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
 });
 
 /** Dedicated limit for the public receipt lookup (GET /api/submissions/:id/receipt).
@@ -73,7 +73,7 @@ export const receiptLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many receipt lookups. Please slow down." },
+  message: { error: "Too many receipt lookups in a short time. Please wait a minute, then try again." },
 });
 
 /** Public tracking lookup (POST /api/submissions/track). Reference +

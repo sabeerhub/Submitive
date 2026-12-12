@@ -64,6 +64,14 @@ export function getDeadlineState(form: FormWindow, now: Date = new Date()): Dead
 export function assertFormIsOpen(form: FormWindow) {
   const state = getDeadlineState(form);
   if (!state.isOpen) {
-    throw new AppError("This submission is now closed.", 403);
+    const message =
+      state.reason === "not_yet_open"
+        ? "This submission has not opened yet. Come back when it opens."
+        : state.reason === "draft"
+          ? "This submission is not published yet."
+          : state.reason === "deadline_passed"
+            ? "The deadline has passed, so this submission is closed. Late submissions are not accepted."
+            : "This submission is closed, so nothing more can be sent.";
+    throw new AppError(message, 403);
   }
 }
