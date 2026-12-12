@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="assets/submitiv-wordmark.svg" alt="Submitiv" width="280" />
-
-**Create. Share. Submit. On time — proven.**
+<img src="assets/submitiv-animated.svg" alt="Submitiv — Create. Share. Submit. On time, proven." width="640" />
 
 A deadline-controlled submission platform. An organization creates a submission
 request, shares one link, and people submit **without creating an account**.
@@ -41,6 +39,18 @@ documents, and event organizers collecting entries.
 Submitiv is not a form builder and not an LMS. It does one workflow
 exceptionally well: collecting, verifying, managing, and reviewing
 submissions under a deadline.
+
+```mermaid
+flowchart LR
+    A[Create request] --> B[Share one link]
+    B --> C[Submit — no account]
+    C --> D[Reference + receipt]
+    D --> E[Lecturer reviews]
+    E --> F[Deadline expires<br/>server-enforced]
+    style A fill:#1A0508,color:#FFFFFF,stroke:#1A0508
+    style C fill:#DC2626,color:#FFFFFF,stroke:#DC2626
+    style F fill:#1A0508,color:#FFFFFF,stroke:#1A0508
+```
 
 ## Features
 
@@ -85,6 +95,31 @@ Security is a release requirement, not polish:
 | File storage | Supabase Storage (private, signed URLs) |
 | Authentication | Firebase Authentication (identity only) |
 | Email | Resend |
+
+```mermaid
+flowchart TB
+    S[Student phone<br/>no account] -->|public link| FE[React frontend]
+    L[Lecturer] -->|login| FE
+    FE --> API[Express API<br/>deadline + authorization]
+    API --> DB[(Supabase Postgres<br/>submissions · reviews · audit)]
+    API --> ST[Supabase Storage<br/>private files]
+    API --> EM[Resend<br/>receipts + notifications]
+    style API fill:#DC2626,color:#FFFFFF,stroke:#DC2626
+    style DB fill:#1A0508,color:#FFFFFF,stroke:#1A0508
+```
+
+## Brand
+
+Three colors only. No gradients, no decoration for its own sake.
+
+| Color | Hex | Role |
+|---|---|---|
+| Submitiv Red | `#DC2626` | Deadline, primary actions, the dot |
+| Ink | `#1A0508` | Wordmark, text, icon background |
+| White | `#FFFFFF` | Background, the check |
+
+The wordmark is the brand: **Submitiv.** — bold, tight, full stop in red.
+The clock-ring check is the app icon. The favicon is the full-name wordmark alone.
 
 ## Project status — honest, by gate
 
