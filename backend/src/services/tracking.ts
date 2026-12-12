@@ -87,6 +87,8 @@ export interface TrackingSubmissionRow {
   score: number | string | null;
   max_score: number | string | null;
   form_title: string;
+  course_code?: string | null;
+  course_title?: string | null;
   closes_at: string;
   workspace_name: string | null;
 }
@@ -104,6 +106,8 @@ export function buildTrackingView(row: TrackingSubmissionRow) {
   return {
     reference_number: row.reference_number,
     form_title: row.form_title,
+    course_code: row.course_code ?? null,
+    course_title: row.course_title ?? null,
     workspace_name: row.workspace_name,
     submitted_at: row.completed_at ?? row.submitted_at,
     deadline: row.closes_at,

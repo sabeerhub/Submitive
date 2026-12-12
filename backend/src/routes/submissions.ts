@@ -557,7 +557,7 @@ submissionsRouter.post(
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "reference_number, status, submitted_at, completed_at, submitter_email, submitter_registration_number, review_status, review_feedback, reviewed_at, score, max_score, forms(title, closes_at, identity_mode, workspace:workspaces(name))"
+        "reference_number, status, submitted_at, completed_at, submitter_email, submitter_registration_number, review_status, review_feedback, reviewed_at, score, max_score, forms(title, course_code, course_title, closes_at, identity_mode, workspace:workspaces(name))"
       )
       .eq("reference_number", reference)
       .maybeSingle();
@@ -584,6 +584,8 @@ submissionsRouter.post(
         score: (submission as any).score ?? null,
         max_score: (submission as any).max_score ?? null,
         form_title: form?.title ?? "",
+        course_code: form?.course_code ?? null,
+        course_title: form?.course_title ?? null,
         closes_at: form?.closes_at ?? "",
         workspace_name: form?.workspace?.name ?? null,
       }),

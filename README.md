@@ -8,7 +8,7 @@ Every submission receives a unique reference and receipt, and the **server** —
 not the phone clock — enforces the deadline.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-101%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-106%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 </div>
@@ -142,7 +142,7 @@ otherwise.
 | Submission management, preview, download | Built |
 | Security audit + Phase 3E-0 fixes | Done, tested |
 | Lecturer review workflow (Phase 3E-1) | Built on `phase-3e1-review` branch |
-| Automated tests | 101 passing (82 backend, 19 frontend) |
+| Automated tests | 106 passing (82 backend, 24 frontend) |
 | Live staging verification | Next gate — not yet run |
 | Public deployment + custom domain | Planned after staging proof |
 | Secure submitter tracking + grading | Built on `phase-3e1-review` branch |
