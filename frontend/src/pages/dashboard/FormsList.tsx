@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileStack, Clock, PlusCircle, Copy } from "lucide-react";
+import { FileStack, Clock, PlusCircle, Copy, Share2 } from "lucide-react";
 import { DashboardLayout } from "../../components/DashboardLayout.js";
 import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
@@ -12,12 +12,14 @@ import { useAuth } from "../../contexts/AuthContext.js";
 import { useToast } from "../../contexts/ToastContext.js";
 import { api } from "../../lib/api.js";
 import type { FormSummary } from "../../types/domain.js";
+import { ShareFlyerDialog } from "../../components/ShareFlyerDialog.js";
 
 export default function FormsList() {
   const { activeWorkspace } = useAuth();
   const workspace = activeWorkspace;
   const toast = useToast();
   const [forms, setForms] = useState<FormSummary[] | null>(null);
+  const [shareForm, setShareForm] = useState<FormSummary | null>(null);
 
   useEffect(() => {
     if (!workspace) return;
@@ -67,6 +69,18 @@ export default function FormsList() {
                   </p>
                 </div>
                 <div className="flex items-center gap-4">
+                  <Tooltip label="Share flyer + link">
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setShareForm(form);
+                      }}
+                      aria-label={`Share flyer and link for ${form.title}`}
+                      className="text-ink-400 hover:text-ink-900 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                    >
+                      <Share2 size={16} />
+                    </button>
+                  </Tooltip>
                   <Tooltip label="Copy link">
                     <button
                       onClick={(e) => {
@@ -86,6 +100,7 @@ export default function FormsList() {
           </div>
         )}
       </Card>
+      <ShareFlyerDialog form={shareForm} open={!!shareForm} onClose={() => setShareForm(null)} />
     </DashboardLayout>
   );
 }

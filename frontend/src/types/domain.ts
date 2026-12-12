@@ -20,6 +20,11 @@ export interface Workspace {
 export interface FormSummary {
   id: string;
   title: string;
+  course_code?: string | null;
+  course_title?: string | null;
+  description?: string | null;
+  instructions?: string | null;
+  timezone?: string;
   slug: string;
   status: "draft" | "live" | "closed" | "archived";
   closes_at: string;
@@ -57,6 +62,8 @@ export interface FormDetail {
   id: string;
   workspace_id: string;
   title: string;
+  course_code?: string | null;
+  course_title?: string | null;
   description?: string | null;
   instructions?: string | null;
   slug: string;

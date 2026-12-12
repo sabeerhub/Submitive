@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { motion } from "framer-motion";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, Share2 } from "lucide-react";
 import { DashboardLayout } from "../components/DashboardLayout.js";
 import { Card } from "../components/ui/Card.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
@@ -20,12 +20,16 @@ import type { WorkingField } from "../components/builder/types.js";
 import { useAuth } from "../contexts/AuthContext.js";
 import { api } from "../lib/api.js";
 import type { FieldType, FormDetail } from "../types/domain.js";
+import { ShareFlyerDialog } from "../components/ShareFlyerDialog.js";
 
 const FILE_TYPES = ["pdf", "docx", "pptx", "zip", "jpg", "png"] as const;
 
 const basicsSchema = z.object({
   title: z.string().min(2, "Give your submission a title").max(150),
+  courseCode: z.string().max(30).optional(),
+  courseTitle: z.string().max(120).optional(),
   description: z.string().max(2000).optional(),
+  instructions: z.string().max(4000).optional(),
   closesAt: z.string().min(1, "Set a deadline"),
   maxUploadSizeMb: z.coerce.number().int().min(1).max(500),
   maxFiles: z.coerce.number().int().min(1).max(20),
@@ -52,6 +56,8 @@ export default function FormBuilder() {
   const [fields, setFields] = useState<WorkingField[]>(DEFAULT_FIELDS);
   const [selectedId, setSelectedId] = useState<string | null>(DEFAULT_FIELDS[0]?.clientId ?? null);
   const [submissionUrl, setSubmissionUrl] = useState<string | null>(null);
+  const [createdForm, setCreatedForm] = useState<import("../lib/flyer.js").FlyerFormInput | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(!isEditing && !templateId);
@@ -82,7 +88,10 @@ export default function FormBuilder() {
       .then(({ form }) => {
         reset({
           title: form.title,
+          courseCode: form.course_code ?? "",
+          courseTitle: form.course_title ?? "",
           description: form.description ?? "",
+          instructions: form.instructions ?? "",
           closesAt: form.closes_at.slice(0, 16),
           maxUploadSizeMb: form.max_upload_size_mb,
           maxFiles: form.max_files,
@@ -103,7 +112,10 @@ export default function FormBuilder() {
       .then(({ form }) => {
         reset({
           title: `${form.title} (Copy)`,
+          courseCode: form.course_code ?? "",
+          courseTitle: form.course_title ?? "",
           description: form.description ?? "",
+          instructions: form.instructions ?? "",
           closesAt: "", // deliberately not copied — always pick a fresh deadline
           maxUploadSizeMb: form.max_upload_size_mb,
           maxFiles: form.max_files,
@@ -181,7 +193,10 @@ export default function FormBuilder() {
       if (isEditing) {
         await api.patch(`/forms/manage/${id}`, {
           title: values.title,
+          course_code: values.courseCode?.trim() || undefined,
+          course_title: values.courseTitle?.trim() || undefined,
           description: values.description || undefined,
+          instructions: values.instructions || undefined,
           closes_at: new Date(values.closesAt).toISOString(),
           max_upload_size_mb: values.maxUploadSizeMb,
           max_files: values.maxFiles,
@@ -192,10 +207,13 @@ export default function FormBuilder() {
         });
         navigate("/dashboard");
       } else {
-        const res = await api.post<{ submission_url: string }>("/forms/manage", {
+        const res = await api.post<{ submission_url: string; form: { slug: string; timezone: string } }>("/forms/manage", {
           workspace_id: workspace.id,
           title: values.title,
+          course_code: values.courseCode?.trim() || undefined,
+          course_title: values.courseTitle?.trim() || undefined,
           description: values.description || undefined,
+          instructions: values.instructions || undefined,
           closes_at: new Date(values.closesAt).toISOString(),
           max_upload_size_mb: values.maxUploadSizeMb,
           max_files: values.maxFiles,
@@ -205,6 +223,16 @@ export default function FormBuilder() {
           fields: fieldPayload,
         });
         setSubmissionUrl(res.submission_url);
+        setCreatedForm({
+          title: values.title,
+          course_code: values.courseCode?.trim() || null,
+          course_title: values.courseTitle?.trim() || null,
+          description: values.description || null,
+          instructions: values.instructions || null,
+          closes_at: new Date(values.closesAt).toISOString(),
+          timezone: res.form.timezone,
+          slug: res.form.slug,
+        });
       }
     } catch (err) {
       setServerError(err instanceof Error ? err.message : "Couldn't save this submission form.");
@@ -256,9 +284,15 @@ export default function FormBuilder() {
                 {copied ? <Check size={16} className="text-success-500" /> : <Copy size={16} />}
               </button>
             </div>
-            <Button className="mt-8" onClick={() => navigate("/dashboard")}>
-              Back to dashboard
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-center mt-8">
+              <Button onClick={() => setShareOpen(true)}>
+                <Share2 size={16} /> Share flyer + link
+              </Button>
+              <Button variant="outline" onClick={() => navigate("/dashboard")}>
+                Back to dashboard
+              </Button>
+            </div>
+            <ShareFlyerDialog form={createdForm} open={shareOpen} onClose={() => setShareOpen(false)} />
           </Card>
         </motion.div>
       </DashboardLayout>
@@ -273,6 +307,18 @@ export default function FormBuilder() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="col-span-2">
               <TextField label="Title" placeholder="Final Year Project Report" error={errors.title?.message} {...register("title")} />
+            </div>
+            <TextField label="Course code (optional)" placeholder="CSC 308" error={errors.courseCode?.message} {...register("courseCode")} />
+            <TextField label="Course title (optional)" placeholder="Operating Systems" error={errors.courseTitle?.message} {...register("courseTitle")} />
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink-900">The question / instructions (shown on the share flyer)</label>
+              <textarea
+                rows={3}
+                placeholder="Explain process scheduling. Compare FCFS, SJF and Round Robin…"
+                className="rounded-control border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
+                {...register("instructions")}
+              />
+              <p className="text-xs text-ink-400">Course code also shapes your link, like /s/csc308-h3vi3x.</p>
             </div>
             <div className="col-span-2 flex flex-col gap-1.5">
               <label className="text-sm font-medium text-ink-900">Description (optional)</label>

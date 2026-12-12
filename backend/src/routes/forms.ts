@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { z } from "zod";
-import { customAlphabet } from "nanoid";
 import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
@@ -11,8 +10,7 @@ import { publicReadLimiter } from "../middleware/rateLimiter.js";
 
 export const formsRouter = Router();
 
-// Unambiguous alphabet (no 0/O/1/I) for human-shareable slugs like AB72PXQ.
-const generateSlug = customAlphabet("23456789ABCDEFGHJKLMNPQRSTUVWXYZ", 7);
+import { buildFormSlug } from "../services/slug.js";
 
 const fieldSchema = z.object({
   field_type: z.enum([
@@ -34,6 +32,8 @@ const fieldSchema = z.object({
 const createFormSchema = z.object({
   workspace_id: z.string().uuid(),
   title: z.string().min(2).max(150),
+  course_code: z.string().max(30).optional(),
+  course_title: z.string().max(120).optional(),
   description: z.string().max(2000).optional(),
   instructions: z.string().max(4000).optional(),
   opens_at: z.string().datetime().nullable().optional(),
@@ -64,13 +64,21 @@ formsRouter.post(
     // workspace_id and create forms inside a stranger's workspace.
     await assertOwnerHasWorkspace(req.owner!.id, body.workspace_id);
 
-    const slug = generateSlug();
+    let slug = buildFormSlug(body.course_code);
 
-    const { data: form, error: formError } = await supabase
+    // Slug is UNIQUE in the database; on the rare collision, regenerate
+    // and retry instead of failing the lecturer's create.
+    let form: { id: string } | null = null;
+    let formError: { message: string; code?: string } | null = null;
+    for (let attempt = 0; attempt < 5 && !form; attempt++) {
+      if (attempt > 0) slug = buildFormSlug(body.course_code);
+      const result = await supabase
       .from("forms")
       .insert({
         workspace_id: body.workspace_id,
         title: body.title,
+        course_code: body.course_code?.trim() || null,
+        course_title: body.course_title?.trim() || null,
         description: body.description,
         instructions: body.instructions,
         slug,
@@ -87,7 +95,11 @@ formsRouter.post(
       })
       .select()
       .single();
-    if (formError) throw new AppError(formError.message, 500);
+      form = result.data;
+      formError = result.error;
+      if (formError && formError.code !== "23505") break;
+    }
+    if (formError || !form) throw new AppError(formError?.message ?? "Could not create form", 500);
 
     const fieldsToInsert = body.fields.map((f) => ({ ...f, form_id: form.id }));
     const { error: fieldsError } = await supabase.from("form_fields").insert(fieldsToInsert);
@@ -106,7 +118,7 @@ formsRouter.get(
 
     const { data, error } = await supabase
       .from("forms")
-      .select("id, title, slug, status, closes_at, created_at")
+      .select("id, title, course_code, course_title, description, instructions, slug, status, closes_at, timezone, created_at")
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false });
     if (error) throw new AppError(error.message, 500);
@@ -182,7 +194,7 @@ formsRouter.get(
     const { data: form, error } = await supabase
       .from("forms")
       .select(`
-        id, title, description, instructions, cover_image_url, status,
+        id, title, course_code, course_title, description, instructions, cover_image_url, status,
         opens_at, closes_at, timezone, identity_mode, max_upload_size_mb, max_files,
         allowed_file_types, confirmation_message,
         workspace:workspaces ( name, logo_url, brand_color ),
