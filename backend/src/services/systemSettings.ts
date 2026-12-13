@@ -80,7 +80,12 @@ export function gateDecision(
   now: Date = new Date()
 ): GateDecision {
   const open: GateDecision = { blocked: false, status: 200, error: "" };
-  const clean = path.split("?")[0];
+  let clean = path.split("?")[0];
+  try { clean = decodeURIComponent(clean); } catch { /* malformed encoding: keep raw, routes will 404 */ }
+  clean = clean.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  const parts: string[] = [];
+  for (const seg of clean.split("/")) { if (seg === "..") parts.pop(); else if (seg && seg !== ".") parts.push(seg); }
+  clean = "/" + parts.join("/");
   if (
     clean === "/health" ||
     clean.startsWith("/api/auth/") ||
@@ -97,9 +102,10 @@ export function gateDecision(
   if (!settings.ai_enabled && method === "POST" && clean === "/api/quiz/generate") {
     return { blocked: true, status: 503, error: "AI question generation is paused right now. You can still add questions yourself." };
   }
-  if (!settings.submissions_enabled && method === "POST" &&
-      (clean === "/api/submissions" ||
-       /^\/api\/submissions\/[^/]+\/(finalize|files|files\/sign)$/.test(clean))) {
+  if (!settings.submissions_enabled &&
+      ((method === "POST" && clean === "/api/submissions") ||
+       (method === "PATCH" && /^\/api\/submissions\/[^/]+\/finalize$/.test(clean)) ||
+       (method === "POST" && /^\/api\/submissions\/[^/]+\/files(\/sign)?$/.test(clean)))) {
     return { blocked: true, status: 503, error: "Submissions are paused right now. Please try again later." };
   }
   return open;

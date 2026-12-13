@@ -176,7 +176,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   state.submission = { id: SUB, form_id: FORM, workspace_id: WS, forms: openForm() };
-  state.fields = [{ id: FIELD, form_id: FORM }];
+  state.fields = [{ id: FIELD, form_id: FORM, field_type: "file_upload" }];
   state.files = [];
   state.fileCount = 0;
   state.inserted = [];

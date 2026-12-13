@@ -36,7 +36,7 @@ workspacesRouter.get(
     const { data, error } = await supabase
       .from("workspaces")
       .select("id, name, slug, logo_url, brand_color, plan, storage_used_bytes, storage_limit_bytes, created_at")
-      .in("id", workspaceIds)
+      .in("id", workspaceIds).is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (error) throw new AppError(error.message, 500);
 
@@ -357,6 +357,7 @@ async function loadInviteByToken(raw: string) {
 }
 
 async function respondToInvite(req: any, invite: any, accept: boolean) {
+  if (!req.owner.emailVerified) throw new AppError("Verify your email first, then accept this invite.", 403);
   if (inviteState(invite) !== "pending") throw new AppError(`This invite is ${inviteState(invite)}.`, 410);
   if (invite.email.toLowerCase() !== req.owner.email.toLowerCase()) {
     throw new AppError("This invite was sent to a different email. Sign in with that email to accept.", 403);

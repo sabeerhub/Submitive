@@ -182,6 +182,8 @@ describe("premium monitor helpers", () => {
   it("csv cells are escaped for support export", () => {
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe("");
+    expect(csvCell("=2+2")).toBe("'=2+2");
+    expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
   });
   it("user search term strips filter syntax", () => {
     expect(monitorSearchTerm("  a%b_c,d(e) ")).toBe("abcde");

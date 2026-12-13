@@ -37,6 +37,31 @@ async function assertOwnerHasForm(ownerId: string, formId: string): Promise<void
 // these field types. Everything else (rich_text, file_upload, dropdown,
 // checkbox, date, custom, etc.) belongs to the "workspace" step and is
 // validated later, at finalize.
+const DANGEROUS_EXTS = new Set(["html","htm","svg","js","mjs","exe","bat","cmd","sh","php","jsp","asp","aspx"]);
+/** Public values may only target this form's fields, bounded scalar/array. */
+function cleanValues(values: Record<string, unknown>, fields: Array<{id:string}>) {
+  const allowed = new Set(fields.map((f) => f.id));
+  const entries = Object.entries(values);
+  if (entries.length > 100) throw new AppError("Too many answers. Refresh the page and try again.", 422);
+  for (const [id, v] of entries) {
+    if (!allowed.has(id)) throw new AppError("That answer does not belong to this form. Refresh the page and try again.", 422);
+    const ok = v === null || typeof v === "boolean" || typeof v === "number" ||
+      (typeof v === "string" && v.length <= 50000) ||
+      (Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === "string" && x.length <= 1000));
+    if (!ok) throw new AppError("One answer is too large or in the wrong format.", 422);
+  }
+  return entries;
+}
+function hasAnswer(v: unknown) {
+  return v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && v.length === 0);
+}
+async function assertStorageRoom(workspaceId: string, addBytes: number) {
+  const { data } = await supabase.from("workspaces").select("storage_used_bytes, storage_limit_bytes, deleted_at").eq("id", workspaceId).maybeSingle();
+  if ((data as any)?.deleted_at) throw new AppError("This submission link does not exist.", 404);
+  const limit = Number((data as any)?.storage_limit_bytes ?? 0);
+  if (limit > 0 && Number((data as any)?.storage_used_bytes ?? 0) + addBytes > limit)
+    throw new AppError("This workspace has no storage room left. Tell the owner.", 413);
+}
 const IDENTITY_FIELD_TYPES = new Set(["full_name", "email", "matric_number", "employee_id", "phone"]);
 
 const submitSchema = z.object({
@@ -68,6 +93,8 @@ submissionsRouter.post(
       .single();
 
     if (formError || !form) throw new AppError("This submission link does not exist.", 404);
+    await assertStorageRoom(form.workspace_id, 0);
+    cleanValues(body.values, form.form_fields);
 
     // Layer 2 of 3 in the deadline engine (layer 1 is the GET the client
     // used to render the page; layer 3 is the DB constraint/trigger).
@@ -75,7 +102,7 @@ submissionsRouter.post(
 
     for (const field of form.form_fields) {
       if (!IDENTITY_FIELD_TYPES.has(field.field_type)) continue;
-      if (field.is_required && !(field.id in body.values)) {
+      if (field.is_required && !hasAnswer(body.values[field.id])) {
         throw new AppError(`Please fill in: ${field.label}.`, 422);
       }
     }
@@ -224,6 +251,8 @@ submissionsRouter.patch(
     }
 
     const form = (submission as any).forms;
+    await assertStorageRoom(submission.workspace_id, 0);
+    cleanValues(body.values, form.form_fields);
     // Layer 2 of 3 again, at the actual moment of final submission — the
     // submitter may have sat in the workspace long enough for the deadline
     // to pass since Step 2.
@@ -234,7 +263,7 @@ submissionsRouter.patch(
       .select("field_id")
       .eq("submission_id", submissionId);
     if (existingValuesErr) throw new AppError(existingValuesErr.message, 500);
-    const answeredFieldIds = new Set([...(existingValues ?? []).map((v) => v.field_id), ...Object.keys(body.values)]);
+    const answeredFieldIds = new Set([...(existingValues ?? []).map((v) => v.field_id), ...Object.entries(body.values).filter(([,v]) => hasAnswer(v)).map(([k]) => k)]);
 
     const { data: files, error: filesErr } = await supabase
       .from("submission_files")
@@ -316,13 +345,17 @@ submissionsRouter.post(
 
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
-      .select("id, form_id, workspace_id, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)")
+      .select("id, form_id, workspace_id, status, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)")
       .eq("id", submissionId)
       .single();
     if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
 
     const form = (submission as any).forms;
+    if ((submission as any).status === "completed") throw new AppError("This submission is already complete. Files can no longer be added.", 409);
     assertFormIsOpen(form);
+    const { data: uploadField } = await supabase.from("form_fields").select("id, field_type").eq("id", body.field_id).eq("form_id", submission.form_id).maybeSingle();
+    if (!uploadField || uploadField.field_type !== "file_upload") throw new AppError("That upload does not belong to this form.", 422);
+    await assertStorageRoom(submission.workspace_id, body.size_bytes);
 
     // Phase 3E-0: never let a client-supplied filename shape the storage
     // path. Strip any directory components so `../` or nested paths in the
@@ -342,10 +375,10 @@ submissionsRouter.post(
     }
 
     const ext = safeFilename.split(".").pop()?.toLowerCase() ?? "";
-    if (!form.allowed_file_types.includes(ext)) {
+    if (DANGEROUS_EXTS.has(ext) || !form.allowed_file_types.map((x:string)=>x.toLowerCase()).includes(ext)) {
       throw new AppError(`This file is a .${ext} file, which is not accepted here. Please choose an allowed file type.`, 422);
     }
-    if (body.size_bytes > form.max_upload_size_mb * 1024 * 1024) {
+    if (body.size_bytes > Math.min(form.max_upload_size_mb, 100) * 1024 * 1024) {
       throw new AppError(`This file is over the ${form.max_upload_size_mb}MB limit. Please choose a smaller file.`, 422);
     }
 
@@ -409,6 +442,7 @@ submissionsRouter.post(
     if (error || !submission) throw new AppError("We could not find that submission.", 404);
 
     const form = (submission as any).forms;
+    if ((submission as any).status === "completed") throw new AppError("This submission is already complete. Files can no longer be added.", 409);
     assertFormIsOpen(form);
 
     // Ownership: the only legitimate paths are the ones this server issued
@@ -433,12 +467,12 @@ submissionsRouter.post(
     if (body.field_id) {
       const { data: field, error: fieldError } = await supabase
         .from("form_fields")
-        .select("id")
+        .select("id, field_type")
         .eq("id", body.field_id)
         .eq("form_id", submission.form_id)
         .maybeSingle();
       if (fieldError) throw new AppError(fieldError.message, 500);
-      if (!field) throw new AppError("That answer does not belong to this form. Refresh the page and try again.", 422);
+      if (!field || field.field_type !== "file_upload") throw new AppError("That answer does not belong to this form. Refresh the page and try again.", 422);
     }
 
     // Idempotent retry: the same path already registered for this submission
@@ -467,11 +501,12 @@ submissionsRouter.post(
     if (!stored) {
       throw new AppError("Your file did not finish uploading. Please choose it and try again.", 404);
     }
-    if (stored.size > form.max_upload_size_mb * 1024 * 1024) {
+    await assertStorageRoom(submission.workspace_id, stored.size);
+    if (stored.size > Math.min(form.max_upload_size_mb, 100) * 1024 * 1024) {
       throw new AppError(`This file is over the ${form.max_upload_size_mb}MB limit. Please choose a smaller file.`, 422);
     }
     const ext = body.path.split(".").pop()?.toLowerCase() ?? "";
-    if (!form.allowed_file_types.includes(ext)) {
+    if (DANGEROUS_EXTS.has(ext) || !form.allowed_file_types.map((x:string)=>x.toLowerCase()).includes(ext)) {
       throw new AppError(`This file is a .${ext} file, which is not accepted here. Please choose an allowed file type.`, 422);
     }
 
@@ -612,10 +647,10 @@ submissionsRouter.get(
     const formId = z.string().uuid().parse(req.query.form_id);
     await assertOwnerHasForm(req.owner!.id, formId);
 
-    const search = typeof req.query.q === "string" ? req.query.q : undefined;
+    const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0,120).replace(/[%_,()\\"]/g, "") : undefined;
     const sort = (req.query.sort as string) === "asc" ? true : false;
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.page_size ?? 50)));
+    const page = Math.min(10000, Math.max(1, Math.floor(Number(req.query.page ?? 1)) || 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(req.query.page_size ?? 50)) || 50));
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
     const reviewFilter =
