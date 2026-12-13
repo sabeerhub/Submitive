@@ -4,9 +4,10 @@ import { useAuth } from "../contexts/AuthContext.js";
 import { Skeleton } from "./ui/Skeleton.js";
 import { StatePage } from "./StatePage.js";
 import { Button } from "./ui/Button.js";
+import { protectedRedirect } from "../lib/authRouting.js";
 
 export function ProtectedRoute({ children, requireWorkspace = true, loginPath = "/login" }: { children: ReactNode; requireWorkspace?: boolean; loginPath?: string }) {
-  const { firebaseUser, workspaces, loading, loadError, refreshOwner } = useAuth();
+  const { firebaseUser, workspaces, loading, loadError, homePath, refreshOwner } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -35,20 +36,24 @@ export function ProtectedRoute({ children, requireWorkspace = true, loginPath = 
     return <Navigate to={loginPath} state={{ from: location }} replace />;
   }
 
-  if (loadError && workspaces.length === 0) {
+  // Data failed to load: honest retry. Never fall through to
+  // onboarding/create-workspace on an unknown workspace list.
+  if (loadError) {
     return (
       <StatePage
         pose="offline"
         title="We could not load your workspace"
         description="You are still signed in — this is a connection problem, not a lost account. Check your connection, then try again."
-        action={<Button size="lg" onClick={() => refreshOwner()}>Try again</Button>}
+        action={<Button size="lg" onClick={() => refreshOwner({ blocking: true })}>Try again</Button>}
       />
     );
   }
 
-  if (requireWorkspace && workspaces.length === 0) {
-    return <Navigate to="/onboarding" replace />;
-  }
+  const redirect = protectedRedirect({
+    pathname: location.pathname, homePath,
+    workspaceCount: workspaces.length, requireWorkspace,
+  });
+  if (redirect) return <Navigate to={redirect} replace />;
 
   return <>{children}</>;
 }

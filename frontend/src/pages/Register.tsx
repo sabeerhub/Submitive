@@ -10,6 +10,8 @@ import { Button } from "../components/ui/Button.js";
 import { GoogleIcon } from "../components/ui/GoogleIcon.js";
 import { registerWithEmail, loginWithGoogle } from "../lib/auth.js";
 import { mapAuthError } from "../lib/authErrors.js";
+import { api } from "../lib/api.js";
+import { resolveHomePath } from "../lib/authRouting.js";
 
 const schema = z.object({
   fullName: z.string().min(2, "Enter your full name"),
@@ -28,11 +30,23 @@ export default function Register() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
+  // Existing account via Google must land on its workspace/Monitor,
+  // not create-workspace. Only a resolved zero-workspace user onboards.
+  const goHome = async () => {
+    try {
+      await api.post("/auth/bootstrap", {});
+      const me = await api.get<{ home_path?: string; workspaces?: unknown[] }>("/auth/me");
+      navigate(resolveHomePath({ homePath: me.home_path, workspaceCount: me.workspaces?.length ?? 0 }), { replace: true });
+    } catch {
+      navigate("/workspaces", { replace: true });
+    }
+  };
+
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     try {
       await registerWithEmail(values.fullName, values.email, values.password);
-      navigate("/onboarding", { replace: true });
+      await goHome();
     } catch (err) {
       setServerError(mapAuthError(err));
     }
@@ -43,7 +57,7 @@ export default function Register() {
     setGoogleLoading(true);
     try {
       await loginWithGoogle();
-      navigate("/onboarding", { replace: true });
+      await goHome();
     } catch (err) {
       setServerError(mapAuthError(err));
     } finally {

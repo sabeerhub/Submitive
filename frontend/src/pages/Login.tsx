@@ -11,6 +11,7 @@ import { GoogleIcon } from "../components/ui/GoogleIcon.js";
 import { loginWithEmail, loginWithGoogle } from "../lib/auth.js";
 import { mapAuthError } from "../lib/authErrors.js";
 import { api } from "../lib/api.js";
+import { resolveHomePath } from "../lib/authRouting.js";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -33,12 +34,17 @@ export default function Login() {
   // Same login for everyone. The server decides the landing dashboard by
   // role after sign-in; nothing on this page hints at staff access.
   const goHome = async () => {
-    if (fromPath && fromPath !== "/login") return navigate(fromPath, { replace: true });
     try {
       await api.post("/auth/bootstrap", {});
-      const { home_path } = await api.get<{ home_path?: string }>("/auth/me");
-      navigate(home_path === "/monitor" ? "/monitor" : "/workspaces", { replace: true });
+      const me = await api.get<{ home_path?: string; workspaces?: unknown[] }>("/auth/me");
+      navigate(resolveHomePath({
+        homePath: me.home_path,
+        workspaceCount: me.workspaces?.length ?? 0,
+        fromPath,
+      }), { replace: true });
     } catch {
+      // Signed in but data not loaded yet: ProtectedRoute shows a
+      // skeleton/retry there — never a guessed create-workspace page.
       navigate("/workspaces", { replace: true });
     }
   };
