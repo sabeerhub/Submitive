@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Activity, AlertTriangle, ArrowLeft, BarChart3, Coins, Database, Gauge,
-  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, Settings as SettingsIcon, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X, Building2, Inbox, GraduationCap, Bell, ScrollText, Archive,
+  Activity, AlertTriangle, BarChart3, Coins, Database, Gauge,
+  Download, Globe, HeartPulse, KeyRound, LayoutGrid, LogOut, Menu, Settings as SettingsIcon, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X, Building2, Inbox, GraduationCap, Bell, ScrollText, Archive,
 } from "lucide-react";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer,
@@ -19,6 +19,7 @@ import { GlassSwitch } from "../components/ui/GlassSwitch.js";
 import { api } from "../lib/api.js";
 import { useToast } from "../contexts/ToastContext.js";
 import { monitorPageFromPath, monitorPathForPage, type MonitorPageId } from "../lib/monitorNav.js";
+import { logout } from "../lib/auth.js";
 
 type Role = "owner" | "admin" | "support";
 type Period = 7 | 30;
@@ -323,6 +324,7 @@ export default function Monitor() {
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const handleLogout = async () => { await logout(); navigate("/login", { replace: true }); };
   const page = monitorPageFromPath(location.pathname);
   const reduceMotion = useReducedMotion();
   const [data, setData] = useState<Overview | null>(null);
@@ -632,9 +634,9 @@ export default function Monitor() {
             {data ? `Updated ${when(data.generated_at)}` : "Live status appears after loading."}
           </p>
         </div>
-        <Link to="/dashboard" className="flex min-h-[44px] items-center gap-2 rounded-control px-3 text-sm font-medium text-ink-600 transition-colors hover:bg-stone-50 hover:text-ink-900">
-          <ArrowLeft size={16} aria-hidden="true" /> Back to dashboard
-        </Link>
+        <button type="button" onClick={handleLogout} className="flex min-h-[44px] w-full items-center gap-2 rounded-control px-3 text-left text-sm font-medium text-ink-600 transition-colors hover:bg-stone-50 hover:text-ink-900">
+          <LogOut size={16} aria-hidden="true" /> Log out
+        </button>
       </div>
     </>
   );
@@ -749,9 +751,6 @@ export default function Monitor() {
                   <button type="button" onClick={() => setCmdOpen(true)} className="flex min-h-[44px] items-center gap-2 rounded-full border border-stone-200 bg-white px-4 text-sm text-ink-400">
                     <Search size={15} aria-hidden="true" /> Search <span className="rounded bg-stone-100 px-1.5 text-[11px]">⌘K</span>
                   </button>
-                  <Link to="/dashboard" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control px-3 text-sm font-medium text-ink-600 hover:bg-white hover:text-ink-900">
-                    <ArrowLeft size={16} aria-hidden="true" /> Dashboard
-                  </Link>
                   <Button variant="outline" size="sm" onClick={refresh} disabled={loading || seriesLoading}>
                     <RefreshCw size={16} aria-hidden="true" className={loading || seriesLoading ? "animate-spin" : ""} />
                     Refresh

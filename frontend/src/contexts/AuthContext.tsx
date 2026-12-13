@@ -14,10 +14,14 @@ interface AuthContextValue {
   /** The workspace the owner is currently working in (picked on the /workspaces screen). */
   activeWorkspace: Workspace | null;
   setActiveWorkspaceId: (id: string) => void;
+  /** True until auth + role + workspaces have all resolved for the
+   *  current user. Screens must show a skeleton, never a guessed page. */
   loading: boolean;
   /** True when signed in but the workspace load failed (offline/server). */
   loadError: boolean;
-  refreshOwner: () => Promise<void>;
+  /** Server-decided landing: "/monitor" for staff, else "/workspaces". */
+  homePath: string | null;
+  refreshOwner: (options?: { blocking?: boolean }) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -31,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [homePath, setHomePath] = useState<string | null>(null);
 
   const setActiveWorkspaceId = useCallback((id: string) => {
     setActiveWorkspaceIdState(id);
@@ -41,44 +46,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null;
   }, [workspaces, activeWorkspaceId]);
 
-  const refreshOwner = useCallback(async () => {
-    if (!auth.currentUser) {
+  const refreshOwner = useCallback(async (options?: { blocking?: boolean }) => {
+    const user = auth.currentUser;
+    if (!user) {
       setOwner(null);
       setWorkspaces([]);
+      setHomePath(null);
+      setLoadError(false);
+      setLoading(false);
       return;
     }
-    try {
-      // Idempotent — safe to call every session; only inserts on first login.
-      await api.post("/auth/bootstrap", {});
-      const { owner, workspaces } = await api.get<{ owner: Owner; workspaces: Workspace[] }>("/auth/me");
-      setOwner(owner);
-      setWorkspaces(workspaces);
-      setLoadError(false);
-    } catch {
-      // Keep the signed-in user; flag the failure so screens can offer
-      // retry instead of wrongly sending them to onboarding as if they
-      // had no workspace.
-      setLoadError(true);
+    if (options?.blocking) setLoading(true);
+    // Retry transient failures before declaring an error: a slow first
+    // fetch must never look like "new user with no workspace".
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        // Idempotent — safe to call every session; only inserts on first login.
+        await api.post("/auth/bootstrap", {});
+        const data = await api.get<{ owner: Owner; workspaces: Workspace[]; home_path?: string }>("/auth/me");
+        if (auth.currentUser?.uid !== user.uid) return; // user changed mid-flight
+        setOwner(data.owner);
+        setWorkspaces(data.workspaces);
+        setHomePath(data.home_path ?? "/workspaces");
+        setLoadError(false);
+        setLoading(false);
+        return;
+      } catch {
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
     }
+    if (auth.currentUser?.uid !== user.uid) return;
+    // Keep the signed-in user; flag the failure so screens offer retry
+    // instead of wrongly sending them to create a workspace.
+    setLoadError(true);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      // Block routing until role + workspaces resolve for THIS user.
+      // Without this, login navigation races the fetch and an existing
+      // user briefly looks like a new user with zero workspaces.
+      setLoading(true);
+      setLoadError(false);
       if (user) {
-        await refreshOwner();
+        await refreshOwner({ blocking: true });
       } else {
         setOwner(null);
         setWorkspaces([]);
+        setHomePath(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
     return unsubscribe;
   }, [refreshOwner]);
 
   return (
     <AuthContext.Provider
-      value={{ firebaseUser, owner, workspaces, activeWorkspace, setActiveWorkspaceId, loading, loadError, refreshOwner }}
+      value={{ firebaseUser, owner, workspaces, activeWorkspace, setActiveWorkspaceId, loading, loadError, homePath, refreshOwner }}
     >
       {children}
     </AuthContext.Provider>

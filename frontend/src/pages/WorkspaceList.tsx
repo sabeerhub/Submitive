@@ -1,6 +1,7 @@
-import { useNavigate } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Building2, Plus, ArrowRight } from "lucide-react";
+import { Building2, ArrowRight } from "lucide-react";
 import { Card } from "../components/ui/Card.js";
 import { Wordmark } from "../components/ui/Wordmark.js";
 import { useAuth } from "../contexts/AuthContext.js";
@@ -9,6 +10,12 @@ import { logout } from "../lib/auth.js";
 export default function WorkspaceList() {
   const { owner, workspaces, setActiveWorkspaceId } = useAuth();
   const navigate = useNavigate();
+
+  // One workspace: enter it directly, no chooser, no create prompt.
+  useEffect(() => {
+    if (workspaces.length === 1) setActiveWorkspaceId(workspaces[0].id);
+  }, [workspaces, setActiveWorkspaceId]);
+  if (workspaces.length === 1) return <Navigate to="/dashboard" replace />;
 
   const enterWorkspace = (id: string) => {
     setActiveWorkspaceId(id);
@@ -38,7 +45,7 @@ export default function WorkspaceList() {
         <h1 className="font-display text-2xl text-ink-900">
           {owner?.full_name ? `Welcome back, ${owner.full_name.split(" ")[0]}` : "Choose a workspace"}
         </h1>
-        <p className="text-ink-600 text-sm mt-1.5">Select a workspace to continue, or create a new one.</p>
+        <p className="text-ink-600 text-sm mt-1.5">Select a workspace to continue.</p>
 
         <div className="flex flex-col gap-3 mt-7">
           {workspaces.map((ws, i) => (
@@ -67,15 +74,6 @@ export default function WorkspaceList() {
             </motion.div>
           ))}
 
-          <button
-            onClick={() => navigate("/onboarding")}
-            className="flex items-center gap-3 py-4 px-6 rounded-card border border-dashed border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors text-left"
-          >
-            <div className="h-10 w-10 rounded-control bg-stone-50 flex items-center justify-center shrink-0">
-              <Plus size={18} />
-            </div>
-            <span className="font-medium">Create a new workspace</span>
-          </button>
         </div>
       </motion.div>
     </div>
