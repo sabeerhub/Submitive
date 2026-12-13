@@ -216,3 +216,49 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ----------------------------------------------------------------------------
+-- RLS repair (live bug 2026-12-13): a pre-existing policy on the live
+-- workspace_invites table referenced m.user_id = auth.uid(). That schema
+-- does not exist here: workspace_members keys people by owner_id -> owners,
+-- and identity is Firebase, not Supabase Auth, so auth.uid() is meaningless.
+-- The backend uses the service role (bypasses RLS) and enforces roles in
+-- the API; these policies are defense-in-depth only, matching schema.sql.
+-- Drop every existing policy on workspace_invites (whatever its name or
+-- broken expression), then install the system policy based on owner_id via
+-- my_workspace_ids. Safe to re-run.
+-- ----------------------------------------------------------------------------
+create or replace view my_workspace_ids as
+  select workspace_id from workspace_members
+  where owner_id = nullif(current_setting('request.owner_id', true), '')::uuid;
+
+alter table workspace_invites enable row level security;
+
+do $$
+declare
+  pol record;
+begin
+  for pol in
+    select policyname from pg_policies
+    where schemaname = 'public' and tablename = 'workspace_invites'
+  loop
+    execute format('drop policy if exists %I on workspace_invites', pol.policyname);
+  end loop;
+end $$;
+
+create policy workspace_invites_isolation on workspace_invites
+  using (workspace_id in (select workspace_id from my_workspace_ids))
+  with check (workspace_id in (select workspace_id from my_workspace_ids));
+
+-- Live notification_jobs pre-dates the Phase 3E-1 shape (create-if-not-exists
+-- skipped it), so apply_review's outbox insert needs these columns present.
+alter table notification_jobs add column if not exists audit_id uuid;
+alter table notification_jobs add column if not exists submission_id uuid;
+alter table notification_jobs add column if not exists workspace_id uuid;
+alter table notification_jobs add column if not exists recipient_email text;
+alter table notification_jobs add column if not exists next_attempt_at timestamptz not null default now();
+alter table notification_jobs add column if not exists locked_at timestamptz;
+alter table notification_jobs add column if not exists provider_message_id text;
+alter table notification_jobs add column if not exists sent_at timestamptz;
+create unique index if not exists uq_notification_jobs_audit
+  on notification_jobs(audit_id) where audit_id is not null;

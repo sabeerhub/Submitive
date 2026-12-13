@@ -113,3 +113,40 @@ alter table quiz_questions add column if not exists difficulty text not null def
 alter table quiz_questions add column if not exists explanation text;
 alter table quiz_questions add column if not exists source_ref text;
 alter table quiz_attempts add column if not exists saved_answers jsonb not null default '{}'::jsonb;
+
+-- RLS defense-in-depth, same system pattern as schema.sql: backend service
+-- role bypasses RLS and enforces owner/admin in the API; identity is
+-- Firebase + owners.id, never auth.uid(). Drop any stray policies first so
+-- re-running over a partial/broken apply cannot fail on policy names.
+create or replace view my_workspace_ids as
+  select workspace_id from workspace_members
+  where owner_id = nullif(current_setting('request.owner_id', true), '')::uuid;
+
+do $$
+declare
+  pol record;
+  tbl text;
+begin
+  foreach tbl in array array['quizzes','quiz_questions','quiz_attempts','quiz_answers'] loop
+    execute format('alter table %I enable row level security', tbl);
+    for pol in
+      select policyname from pg_policies
+      where schemaname = 'public' and tablename = tbl
+    loop
+      execute format('drop policy if exists %I on %I', pol.policyname, tbl);
+    end loop;
+  end loop;
+end $$;
+
+create policy quizzes_isolation on quizzes
+  using (workspace_id in (select workspace_id from my_workspace_ids))
+  with check (workspace_id in (select workspace_id from my_workspace_ids));
+create policy quiz_questions_isolation on quiz_questions
+  using (quiz_id in (select id from quizzes where workspace_id in (select workspace_id from my_workspace_ids)))
+  with check (quiz_id in (select id from quizzes where workspace_id in (select workspace_id from my_workspace_ids)));
+create policy quiz_attempts_isolation on quiz_attempts
+  using (quiz_id in (select id from quizzes where workspace_id in (select workspace_id from my_workspace_ids)))
+  with check (quiz_id in (select id from quizzes where workspace_id in (select workspace_id from my_workspace_ids)));
+create policy quiz_answers_isolation on quiz_answers
+  using (attempt_id in (select a.id from quiz_attempts a join quizzes q on q.id = a.quiz_id where q.workspace_id in (select workspace_id from my_workspace_ids)))
+  with check (attempt_id in (select a.id from quiz_attempts a join quizzes q on q.id = a.quiz_id where q.workspace_id in (select workspace_id from my_workspace_ids)));

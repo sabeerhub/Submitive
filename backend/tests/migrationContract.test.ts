@@ -124,3 +124,30 @@ describe("Tracking + grading migration contract", () => {
     expect(trackingLower).not.toContain("drop column");
   });
 });
+
+describe("Team + Quizy migration RLS repair contract", () => {
+  const teamSql = readFileSync(join(here, "../../database/migrations/20261213_team_invites.sql"), "utf8");
+  const quizSql = readFileSync(join(here, "../../database/migrations/20261213_quiz_generator.sql"), "utf8");
+  it("never uses auth.uid() or user_id in a policy expression", () => {
+    for (const sql of [teamSql, quizSql]) {
+      const code = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").toLowerCase();
+      expect(code).not.toContain("auth.uid");
+      expect(code).not.toContain("m.user_id");
+    }
+  });
+  it("drops stray invite policies and installs owner_id-based isolation", () => {
+    expect(teamSql).toContain("from pg_policies");
+    expect(teamSql).toContain("create policy workspace_invites_isolation");
+    expect(teamSql).toContain("where owner_id = nullif(current_setting('request.owner_id', true), '')::uuid");
+  });
+  it("backfills notification_jobs columns apply_review inserts", () => {
+    for (const col of ["audit_id", "submission_id", "workspace_id", "recipient_email", "next_attempt_at"]) {
+      expect(teamSql.toLowerCase()).toContain(`add column if not exists ${col}`);
+    }
+  });
+  it("quiz tables get RLS isolation via my_workspace_ids", () => {
+    for (const p of ["quizzes_isolation", "quiz_questions_isolation", "quiz_attempts_isolation", "quiz_answers_isolation"]) {
+      expect(quizSql).toContain(`create policy ${p}`);
+    }
+  });
+});
