@@ -265,7 +265,10 @@ workspacesRouter.get("/:id/members", asyncHandler(async (req, res) => {
   const workspaceId = z.string().uuid().parse(req.params.id);
   const myRole = await assertWorkspaceRole(req.owner!.id, workspaceId, ["owner", "admin", "member"], MANAGE_MSG);
   const { data, error } = await supabase.from("workspace_members")
-    .select("id, role, invited_at, accepted_at, owner:owners(id, email, full_name, avatar_url)")
+    // !owner_id names the FK column: live DB has more than one
+    // workspace_members -> owners relationship, so a bare owners embed is
+    // ambiguous to PostgREST and errors.
+    .select("id, role, invited_at, accepted_at, owner:owners!owner_id(id, email, full_name, avatar_url)")
     .eq("workspace_id", workspaceId).order("invited_at", { ascending: true });
   if (error) throw new AppError(error.message, 500);
   let invites: unknown[] = [];

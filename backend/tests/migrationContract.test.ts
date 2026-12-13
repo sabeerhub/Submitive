@@ -128,12 +128,24 @@ describe("Tracking + grading migration contract", () => {
 describe("Team + Quizy migration RLS repair contract", () => {
   const teamSql = readFileSync(join(here, "../../database/migrations/20261213_team_invites.sql"), "utf8");
   const quizSql = readFileSync(join(here, "../../database/migrations/20261213_quiz_generator.sql"), "utf8");
-  it("never uses auth.uid() or user_id in a policy expression", () => {
+  it("never uses auth.uid(), user_id or member_id in a policy expression", () => {
     for (const sql of [teamSql, quizSql]) {
       const code = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").toLowerCase();
       expect(code).not.toContain("auth.uid");
-      expect(code).not.toContain("m.user_id");
+      expect(code).not.toContain("user_id");
+      expect(code).not.toContain("member_id");
     }
+  });
+  it("drops legacy member policies + accept function, guards workspace_members columns", () => {
+    // Live workspace_members: id, workspace_id, owner_id, role, invited_at,
+    // accepted_at, status, invited_by, joined_at, created_at.
+    for (const col of ["id", "workspace_id", "owner_id", "role", "invited_at", "accepted_at", "status", "invited_by", "joined_at", "created_at"]) {
+      expect(teamSql.toLowerCase()).toContain(`alter table workspace_members add column if not exists ${col} `);
+    }
+    expect(teamSql).toContain("array['workspace_members', 'workspace_invites']");
+    expect(teamSql).toContain("create policy members_isolation on workspace_members");
+    expect(teamSql).toContain("proname = 'accept_workspace_invite'");
+    expect(teamSql.toLowerCase()).toContain("drop function if exists %s cascade");
   });
   it("drops stray invite policies and installs owner_id-based isolation", () => {
     expect(teamSql).toContain("from pg_policies");
@@ -149,5 +161,58 @@ describe("Team + Quizy migration RLS repair contract", () => {
     for (const p of ["quizzes_isolation", "quiz_questions_isolation", "quiz_attempts_isolation", "quiz_answers_isolation"]) {
       expect(quizSql).toContain(`create policy ${p}`);
     }
+  });
+
+  // Live bug 2026-12-13: quizzes/workspace_invites pre-existed with a
+  // different schema, create-if-not-exists skipped the columns, and the
+  // API failed with "column does not exist". Every backend-used column
+  // must have an explicit add-column-if-not-exists guard.
+  it("adds every backend-used quiz/invite column if not exists (pre-existing tables)", () => {
+    const columns: Record<string, string[]> = {
+      quizzes: ["id", "workspace_id", "created_by", "title", "course_code", "course_title", "slug", "status", "opens_at", "start_window_minutes", "duration_minutes", "created_at", "updated_at", "published_at", "closed_at"],
+      quiz_questions: ["id", "quiz_id", "position", "question", "question_type", "options", "correct_index", "difficulty", "marks", "explanation", "source_ref", "source", "created_at"],
+      quiz_attempts: ["id", "quiz_id", "registration_number", "registration_normalized", "token_hash", "question_order", "option_order", "tab_switches", "saved_answers", "score", "total_marks", "started_at", "expires_at", "submitted_at"],
+      quiz_answers: ["id", "attempt_id", "question_id", "selected_index", "is_correct", "marks_awarded"],
+    };
+    for (const [table, cols] of Object.entries(columns)) {
+      for (const col of cols) {
+        expect(quizSql.toLowerCase()).toContain(`alter table ${table} add column if not exists ${col} `);
+      }
+    }
+    for (const col of ["id", "workspace_id", "email", "role", "token", "status", "invited_by", "expires_at", "accepted_at", "created_at"]) {
+      expect(teamSql.toLowerCase()).toContain(`alter table workspace_invites add column if not exists ${col} `);
+    }
+  });
+
+  it("column guards come before indexes/policies that reference them", () => {
+    const quizLower = quizSql.toLowerCase();
+    expect(quizLower.indexOf("add column if not exists workspace_id")).toBeLessThan(
+      quizLower.indexOf("create index if not exists quizzes_workspace_idx")
+    );
+    expect(quizLower.indexOf("add column if not exists course_code")).toBeLessThan(
+      quizLower.indexOf("create policy quizzes_isolation")
+    );
+    const teamLower = teamSql.toLowerCase();
+    expect(teamLower.indexOf("add column if not exists token")).toBeLessThan(
+      teamLower.indexOf("create unique index if not exists idx_invites_token")
+    );
+  });
+
+  it("adds constraints/uniqueness safely and reloads the PostgREST schema", () => {
+    for (const sql of [quizSql, teamSql]) {
+      expect(sql.toLowerCase()).toContain("notify pgrst, 'reload schema'");
+      expect(sql.toLowerCase()).toContain("exception when others then");
+      expect(sql.toLowerCase()).not.toContain("drop table");
+      expect(sql.toLowerCase()).not.toContain("drop column");
+    }
+    for (const idx of ["uq_quizzes_slug", "uq_quiz_attempts_reg", "uq_quiz_answers_attempt_question"]) {
+      expect(quizSql).toContain(`create unique index if not exists ${idx}`);
+    }
+  });
+
+  it("members embed names the FK column (ambiguous owners relationship live)", () => {
+    const workspacesTs = readFileSync(join(here, "../src/routes/workspaces.ts"), "utf8");
+    expect(workspacesTs).toContain("owner:owners!owner_id(id, email, full_name, avatar_url)");
+    expect(workspacesTs).not.toContain("owner:owners(id");
   });
 });

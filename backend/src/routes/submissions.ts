@@ -204,7 +204,7 @@ submissionsRouter.patch(
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, status, opens_at, closes_at, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners(email, notification_prefs)))"
+        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, status, opens_at, closes_at, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs)))"
       )
       .eq("id", submissionId)
       .single();
