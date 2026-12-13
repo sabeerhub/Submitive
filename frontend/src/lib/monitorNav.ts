@@ -2,9 +2,7 @@
 // deep links land on the exact page. Overview is the bare /monitor path.
 export const MONITOR_PAGES = [
   { id: "overview", label: "Overview" },
-  { id: "analytics", label: "Analytics" },
   { id: "users", label: "Users" },
-  { id: "activity", label: "Activity" },
   { id: "health", label: "Health" },
   { id: "errors", label: "Errors" },
   { id: "security", label: "Security" },

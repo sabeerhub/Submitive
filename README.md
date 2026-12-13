@@ -161,7 +161,7 @@ flowchart LR
   Admin resolves errors, Support view/search/export/notes; owner access
   configured server-side only). Premium side navigation on desktop and a
   side drawer on mobile (no bottom nav); every item is its own page:
-  Overview, Analytics, Users, Activity, Health, Errors, Security, Usage,
+  Overview (KPIs, analytics chart and live activity), Users, Health, Errors, Security, Usage,
   System, Notes, Access and Settings. Users shows real total/new counts and a
   searchable recent-users list with workspace counts — never passwords.
   Settings is owner-only control: maintenance mode (immediate or scheduled
