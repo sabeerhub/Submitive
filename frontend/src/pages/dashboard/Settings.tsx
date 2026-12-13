@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/Button.js";
 import { TextField } from "../../components/ui/TextField.js";
 import { Badge } from "../../components/ui/Badge.js";
 import { Modal } from "../../components/ui/Modal.js";
+import { GlassSwitch } from "../../components/ui/GlassSwitch.js";
 import { useAuth } from "../../contexts/AuthContext.js";
 import { useToast } from "../../contexts/ToastContext.js";
 import { api } from "../../lib/api.js";
@@ -178,11 +179,12 @@ export default function Settings() {
                   <p className="text-sm font-medium text-ink-900">{row.label}</p>
                   <p className="text-sm text-ink-600 mt-0.5">{row.help}</p>
                 </div>
-                <button type="button" role="switch" aria-checked={prefs[row.key]} aria-label={row.label}
-                  disabled={busy === "prefs"} onClick={() => togglePref(row.key)}
-                  className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-50 ${prefs[row.key] ? "bg-primary-600" : "bg-stone-200"}`}>
-                  <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${prefs[row.key] ? "left-[24px]" : "left-1"}`} />
-                </button>
+                <GlassSwitch
+                  label={row.label}
+                  checked={prefs[row.key]}
+                  disabled={busy === "prefs"}
+                  onCheckedChange={(next) => { if (next !== prefs[row.key]) togglePref(row.key); }}
+                />
               </div>
             ))}
           </div>

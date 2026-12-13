@@ -52,7 +52,41 @@
   }
 }
 
+/* Glisse liquid-glass switch, Submitiv white + red (Settings notifications).
+   White glass track so it reads on the white card via its hairline edge and
+   soft shadow; red fill when on; white lens thumb from Glisse. */
+.submitiv-glass-switch .lg-switch-track {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(26, 5, 8, 0.14),
+    inset 0 1px 2px rgba(26, 5, 8, 0.06),
+    0 1px 3px rgba(26, 5, 8, 0.08);
+  backdrop-filter: blur(6px) saturate(1.4);
+  -webkit-backdrop-filter: blur(6px) saturate(1.4);
+}
+.submitiv-glass-switch .lg-switch-fill {
+  background: #DC2626;
+}
+.submitiv-glass-switch:focus-visible {
+  outline: 2px solid #DC2626;
+  outline-offset: 2px;
+}
+/* Fallback where glass blur is unsupported: solid white track, red on-state. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .submitiv-glass-switch .lg-switch-track {
+    background: #FFFFFF;
+  }
+  .submitiv-glass-switch .lg-switch-thumb {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .submitiv-glass-switch, .submitiv-glass-switch * {
+    transition: none !important;
+    animation: none !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
