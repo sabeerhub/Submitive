@@ -9,6 +9,5 @@ Disallow: /s/
 Disallow: /quiz/
 Disallow: /track/status
 
-Disallow: /monitor
 
 Sitemap: https://submitive.vercel.app/sitemap.xml

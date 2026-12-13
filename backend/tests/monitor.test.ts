@@ -10,6 +10,7 @@ import {
   formatBytes,
   lagosDateKey,
   lagosDayStart,
+  landingPathForRole,
   monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
@@ -28,6 +29,13 @@ describe("monitor RBAC", () => {
     const env = { MONITOR_OWNER_EMAILS: "boss@example.com, two@example.com" };
     expect(resolveMonitorRole("two@example.com", null, env)).toBe("owner");
     expect(resolveMonitorRole("other@example.com", null, env)).toBeNull();
+  });
+
+  it("staff roles land on staff dashboard, normal users on workspaces", () => {
+    expect(landingPathForRole("owner")).toBe("/monitor");
+    expect(landingPathForRole("admin")).toBe("/monitor");
+    expect(landingPathForRole("support")).toBe("/monitor");
+    expect(landingPathForRole(null)).toBe("/workspaces");
   });
 
   it("table roles resolve, strangers and bad values are denied", () => {
