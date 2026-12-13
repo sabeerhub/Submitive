@@ -24,6 +24,20 @@ describe("protectedRedirect", () => {
     }
     expect(protectedRedirect({ pathname: "/monitor/users", homePath: "/monitor", workspaceCount: 0, requireWorkspace: false })).toBeNull();
   });
+  it("normal user never renders Monitor, even stale URL, refresh, or retry", () => {
+    for (const pathname of ["/monitor", "/monitor/users", "/monitor/settings"]) {
+      expect(protectedRedirect({ pathname, homePath: "/workspaces", workspaceCount: 1, requireWorkspace: false })).toBe("/dashboard");
+      expect(protectedRedirect({ pathname, homePath: "/workspaces", workspaceCount: 3, requireWorkspace: false })).toBe("/workspaces");
+      expect(protectedRedirect({ pathname, homePath: "/workspaces", workspaceCount: 0, requireWorkspace: false })).toBe("/onboarding");
+      // Unknown/stale homePath is never staff.
+      expect(protectedRedirect({ pathname, homePath: null, workspaceCount: 1, requireWorkspace: false })).toBe("/dashboard");
+      expect(protectedRedirect({ pathname, homePath: undefined, workspaceCount: 1, requireWorkspace: false })).toBe("/dashboard");
+      expect(protectedRedirect({ pathname, homePath: "/monitor-ish", workspaceCount: 1, requireWorkspace: false })).toBe("/dashboard");
+    }
+    // Login return-to Monitor is ignored for normal users.
+    expect(resolveHomePath({ homePath: "/workspaces", workspaceCount: 1, fromPath: "/monitor/users" })).toBe("/dashboard");
+    expect(resolveHomePath({ homePath: null, workspaceCount: 2, fromPath: "/monitor" })).toBe("/workspaces");
+  });
   it("existing user on onboarding goes to their workspace", () => {
     expect(protectedRedirect({ pathname: "/onboarding", homePath: "/workspaces", workspaceCount: 1, requireWorkspace: false })).toBe("/dashboard");
     expect(protectedRedirect({ pathname: "/onboarding", homePath: "/workspaces", workspaceCount: 2, requireWorkspace: false })).toBe("/workspaces");

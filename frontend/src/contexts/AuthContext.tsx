@@ -67,7 +67,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (auth.currentUser?.uid !== user.uid) return; // user changed mid-flight
         setOwner(data.owner);
         setWorkspaces(data.workspaces);
-        setHomePath(data.home_path ?? "/workspaces");
+        // Only an exact server-issued "/monitor" is staff. Anything
+        // else (missing, unknown) is a normal user — never guess staff.
+        setHomePath(data.home_path === "/monitor" ? "/monitor" : "/workspaces");
         setLoadError(false);
         setLoading(false);
         return;
@@ -77,7 +79,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (auth.currentUser?.uid !== user.uid) return;
     // Keep the signed-in user; flag the failure so screens offer retry
-    // instead of wrongly sending them to create a workspace.
+    // instead of wrongly sending them to create a workspace. Clear any
+    // stale homePath so a failed retry can never route by an old
+    // account's staff role.
+    setHomePath(null);
     setLoadError(true);
     setLoading(false);
   }, []);
@@ -85,6 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      // Clear the previous account's state immediately: a stale staff
+      // homePath must never survive an account switch, logout, or a
+      // failed retry and send a normal user to Monitor.
+      setOwner(null);
+      setWorkspaces([]);
+      setHomePath(null);
       // Block routing until role + workspaces resolve for THIS user.
       // Without this, login navigation races the fetch and an existing
       // user briefly looks like a new user with zero workspaces.

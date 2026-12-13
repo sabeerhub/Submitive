@@ -37,6 +37,14 @@ export function protectedRedirect(input: {
 }): string | null {
   const staff = input.homePath === "/monitor";
   if (staff && !input.pathname.startsWith("/monitor")) return "/monitor";
+  // A normal user must never render Monitor — not from a stale
+  // /monitor URL, a refresh, or a retry after a load error. Only an
+  // exact server-issued "/monitor" home_path counts as staff; null,
+  // unknown, or stale values are treated as normal users.
+  if (!staff && input.pathname.startsWith("/monitor")) {
+    if (input.workspaceCount === 0) return "/onboarding";
+    return input.workspaceCount === 1 ? "/dashboard" : "/workspaces";
+  }
   if (!staff && input.pathname.startsWith("/onboarding") && input.workspaceCount > 0) {
     return input.workspaceCount === 1 ? "/dashboard" : "/workspaces";
   }
