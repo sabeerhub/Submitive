@@ -17,7 +17,7 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-export default function Login() {
+export default function Login({ plain = false, redirectOverride }: { plain?: boolean; redirectOverride?: string } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export default function Login() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
-  const redirectTo = (location.state as { from?: Location })?.from?.pathname ?? "/workspaces";
+  const redirectTo = redirectOverride ?? (location.state as { from?: Location })?.from?.pathname ?? "/workspaces";
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
@@ -111,12 +111,12 @@ export default function Login() {
             </Button>
           </form>
 
-          <p className="text-sm text-ink-600 mt-7 text-center">
+          {!plain && (<p className="text-sm text-ink-600 mt-7 text-center">
             New to Submitiv?{" "}
             <Link to="/register" className="text-primary-700 font-medium hover:underline">
               Create an account
             </Link>
-          </p>
+          </p>)}
         </motion.div>
       </div>
     </div>

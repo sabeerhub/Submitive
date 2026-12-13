@@ -8,6 +8,9 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { requestMetrics } from "../services/errorEvents.js";
 import {
   bucketMonitorSeries,
+  changePercent,
+  csvCell,
+  healthScore,
   formatBytes,
   isMonitorRole,
   lagosDayStart,
@@ -40,7 +43,7 @@ function requireMonitor(minimum: MonitorRole = "support") {
       const role = resolveMonitorRole(email, tableRole);
       if (!roleAtLeast(role, minimum)) {
         return res.status(403).json({
-          error: "Monitor is for the Submitiv owner team only.",
+          error: "This page is not available.",
         });
       }
       req.monitorRole = role!;
@@ -228,6 +231,16 @@ monitorRouter.get(
       recentSecurity = null;
     }
 
+    const yesterdayStart = new Date(today.getTime() - 24*60*60*1000);
+    const countBetween = async (table:string,col:string) => {
+      try{ const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).gte(col,yesterdayStart.toISOString()).lt(col,today.toISOString()); return error?null:(count??null);}catch{return null;}
+    };
+    const countEventsBetween = async (kind:string) => {
+      try{ const {count,error}=await supabase.from("error_events").select("id",{count:"exact",head:true}).eq("kind",kind).gte("created_at",yesterdayStart.toISOString()).lt("created_at",today.toISOString()); return error?null:(count??null);}catch{return null;}
+    };
+    const [ySub,yQuiz,yAtt,yErr]=await Promise.all([
+      countBetween("submissions","submitted_at"),countBetween("quizzes","created_at"),
+      countBetween("quiz_attempts","started_at"),countEventsBetween("server_error")]);
     const metrics = requestMetrics();
     res.json({
       role: req.monitorRole,
@@ -239,6 +252,13 @@ monitorRouter.get(
           status: dbProbe === null ? "unavailable" : "up",
           ms: dbProbe === null ? null : dbMs,
         },
+      },
+      health_score: healthScore({frontend:frontend.status,backend:"up",database:dbProbe===null?"unavailable":"up"},metrics.error_rate_percent),
+      change_percent: {
+        submissions: changePercent(submissionsToday,ySub),
+        quizzes_created: changePercent(quizzesToday,yQuiz),
+        quiz_attempts: changePercent(quizAttemptsToday,yAtt),
+        server_errors: changePercent(errorsToday,yErr),
       },
       today: {
         submissions: submissionsToday,
@@ -295,13 +315,14 @@ monitorRouter.get(
       .parse(req.query.days);
     const now = new Date();
     const { start, end } = monitorSeriesRange(days, now);
-    const [submissions, quizzes, errors] = await Promise.all([
+    const [submissions, quizzes, errors, attempts] = await Promise.all([
       fetchTimestamps("submissions", "submitted_at", start, end),
       fetchTimestamps("quizzes", "created_at", start, end),
       fetchTimestamps("error_events", "created_at", start, end, [
         "server_error",
         "ai_failure",
       ]),
+      fetchTimestamps("quiz_attempts", "started_at", start, end),
     ]);
 
     res.json({
@@ -312,8 +333,9 @@ monitorRouter.get(
         submissions: submissions === null,
         quizzes: quizzes === null,
         errors: errors === null,
+        attempts: attempts === null,
       },
-      series: bucketMonitorSeries(days, { submissions, quizzes, errors }, now),
+      series: bucketMonitorSeries(days, { submissions, quizzes, errors, attempts }, now),
     });
   })
 );
@@ -371,10 +393,10 @@ monitorRouter.delete(
   asyncHandler(async (req, res) => {
     const email = decodeURIComponent(req.params.email).trim().toLowerCase();
     if (monitorOwnerEmails().includes(email)) {
-      throw new AppError("The founding owner cannot be removed from Monitor.", 400);
+      throw new AppError("This access cannot be removed.", 400);
     }
     if (email === req.owner!.email.toLowerCase()) {
-      throw new AppError("You cannot remove your own Monitor access.", 400);
+      throw new AppError("You cannot remove your own access.", 400);
     }
     const { error } = await supabase.from("monitor_roles").delete().eq("email", email);
     if (error) throw new AppError(error.message, 500);
@@ -401,5 +423,56 @@ monitorRouter.patch(
     res.json({ error_event: data });
   })
 );
+
+// Live activity: real recent events merged, newest first.
+monitorRouter.get("/activity", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+  const grab=async(table:string,cols:string,col:string)=>{try{const{data,error}=await supabase.from(table).select(cols).order(col,{ascending:false}).limit(10);return error?null:(data??[]);}catch{return null;}};
+  const [subs,quizzes,spaces,errs]=await Promise.all([
+    grab("submissions","reference_number,submitted_at","submitted_at"),
+    grab("quizzes","title,created_at","created_at"),
+    grab("workspaces","name,created_at","created_at"),
+    grab("error_events","kind,path,resolved_at,created_at","created_at")]);
+  if(subs===null&&quizzes===null&&spaces===null&&errs===null) return res.json({activity:null});
+  const items:any[]=[];
+  for(const r of (subs??[]) as any[]) items.push({type:"submission",label:`Submission ${r.reference_number??""}`.trim(),at:r.submitted_at});
+  for(const r of (quizzes??[]) as any[]) items.push({type:"quiz",label:`Quiz created: ${r.title??"Untitled"}`,at:r.created_at});
+  for(const r of (spaces??[]) as any[]) items.push({type:"workspace",label:`Workspace created: ${r.name??""}`,at:r.created_at});
+  for(const r of (errs??[]) as any[]) if(r.resolved_at) items.push({type:"resolved",label:`Error resolved${r.path?`: ${r.path}`:""}`,at:r.resolved_at});
+  items.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  res.json({activity:items.slice(0,20)});
+}));
+
+// Support search over recorded errors.
+monitorRouter.get("/errors", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
+  const q=String(req.query.q??"").trim().slice(0,120);
+  let query=supabase.from("error_events").select("id,kind,method,path,status,message,actor_email,resolved_at,created_at").in("kind",["server_error","ai_failure"]).order("created_at",{ascending:false}).limit(50);
+  if(q) query=query.or(`message.ilike.%${q.replace(/[%_,()]/g,"")}%,path.ilike.%${q.replace(/[%_,()]/g,"")}%`);
+  const {data,error}=await query;
+  if(error) return res.json({errors:null});
+  res.json({errors:data??[]});
+}));
+
+// Support export: CSV report of recent errors + security events.
+monitorRouter.get("/export", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+  const {data,error}=await supabase.from("error_events").select("kind,method,path,status,message,actor_email,resolved_at,created_at").order("created_at",{ascending:false}).limit(500);
+  if(error) throw new AppError("Export is not available right now.",503);
+  const head="created_at,kind,method,path,status,message,actor_email,resolved_at";
+  const lines=(data??[]).map((r:any)=>[r.created_at,r.kind,r.method,r.path,r.status,r.message,r.actor_email,r.resolved_at].map(csvCell).join(","));
+  res.setHeader("Content-Type","text/csv"); res.setHeader("Content-Disposition","attachment; filename=submitiv-report.csv");
+  res.send([head,...lines].join("\n"));
+}));
+
+// Support notes: shared team notes, every role can read and add.
+monitorRouter.get("/notes", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+  const {data,error}=await supabase.from("monitor_notes").select("id,author_email,body,created_at").order("created_at",{ascending:false}).limit(50);
+  if(error) return res.json({notes:null});
+  res.json({notes:data??[]});
+}));
+monitorRouter.post("/notes", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
+  const body=z.object({body:z.string().trim().min(1).max(1000)}).parse(req.body??{});
+  const {data,error}=await supabase.from("monitor_notes").insert({author_email:req.owner!.email.toLowerCase(),body:body.body}).select("id,author_email,body,created_at").single();
+  if(error) throw new AppError("Notes are not available right now.",503);
+  res.status(201).json({note:data});
+}));
 
 export { isMonitorRole };

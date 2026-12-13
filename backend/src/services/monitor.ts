@@ -20,7 +20,7 @@ export function monitorOwnerEmails(env: NodeJS.ProcessEnv = process.env): string
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return fromEnv.length > 0 ? fromEnv : ["mustaphaabdulsalam1666@gmail.com"];
+  return fromEnv.length > 0 ? fromEnv : ["sabeerverse@gmail.com"];
 }
 
 export function resolveMonitorRole(
@@ -61,6 +61,7 @@ export interface MonitorSeriesPoint {
   submissions: number | null;
   quizzes: number | null;
   errors: number | null;
+  attempts: number | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -94,6 +95,7 @@ export function bucketMonitorSeries(
     submissions: Array<string | null | undefined> | null;
     quizzes: Array<string | null | undefined> | null;
     errors: Array<string | null | undefined> | null;
+    attempts?: Array<string | null | undefined> | null;
   },
   now: Date = new Date()
 ): MonitorSeriesPoint[] {
@@ -103,12 +105,13 @@ export function bucketMonitorSeries(
     submissions: rows.submissions === null ? null : 0,
     quizzes: rows.quizzes === null ? null : 0,
     errors: rows.errors === null ? null : 0,
+    attempts: !rows.attempts ? null : 0,
   }));
   const byDate = new Map(points.map((point) => [point.date, point]));
 
   const add = (
     values: Array<string | null | undefined> | null,
-    key: "submissions" | "quizzes" | "errors"
+    key: "submissions" | "quizzes" | "errors" | "attempts"
   ) => {
     if (values === null) return;
     for (const value of values) {
@@ -121,5 +124,22 @@ export function bucketMonitorSeries(
   add(rows.submissions, "submissions");
   add(rows.quizzes, "quizzes");
   add(rows.errors, "errors");
+  add(rows.attempts ?? null, "attempts");
   return points;
 }
+
+/** Percent change today vs yesterday; null when yesterday is 0/unavailable (no fake %). */
+export function changePercent(today: number|null, yesterday: number|null): number|null {
+  if (today===null||yesterday===null||yesterday===0) return null;
+  return Math.round(((today-yesterday)/yesterday)*100);
+}
+/** Current health score 0-100 from live checks + error rate. Not uptime history. */
+export function healthScore(checks:{frontend:string;backend:string;database:string}, errorRatePercent:number|null): number {
+  let score=0;
+  if(checks.frontend==="up")score+=35;
+  if(checks.backend==="up")score+=35;
+  if(checks.database==="up")score+=30;
+  if(errorRatePercent!==null) score-=Math.min(20, Math.round(errorRatePercent));
+  return Math.max(0,Math.min(100,score));
+}
+export function csvCell(v:unknown):string{const t=String(v??"");return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t;}

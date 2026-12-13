@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity, AlertTriangle, ArrowLeft, BarChart3, Coins, Database, Gauge,
-  Globe, HeartPulse, LayoutGrid, RefreshCw, Server, ShieldCheck, Trash2, Users,
+  Download, Globe, HeartPulse, LayoutGrid, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
 } from "lucide-react";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer,
@@ -28,6 +28,8 @@ interface ErrorRow {
 }
 interface Overview {
   role: Role;
+  health_score: number;
+  change_percent: Record<string, number | null>;
   generated_at: string;
   health: {
     frontend: { status: string; ms: number | null; url: string | null };
@@ -53,12 +55,13 @@ interface SeriesPoint {
   submissions: number | null;
   quizzes: number | null;
   errors: number | null;
+  attempts: number | null;
 }
 interface TimeSeries {
   days: Period;
   timezone: string;
   generated_at: string;
-  unavailable: { submissions: boolean; quizzes: boolean; errors: boolean };
+  unavailable: { submissions: boolean; quizzes: boolean; errors: boolean; attempts?: boolean };
   series: SeriesPoint[];
 }
 interface RoleRow { email: string; role: Role; granted_by: string | null; created_at: string }
@@ -66,13 +69,14 @@ interface RoleRow { email: string; role: Role; granted_by: string | null; create
 const NAV = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "activity", label: "Activity", icon: Activity },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "errors", label: "Errors", icon: AlertTriangle },
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "usage", label: "Usage", icon: Coins },
   { id: "system", label: "System", icon: Gauge },
 ] as const;
-type SectionId = (typeof NAV)[number]["id"] | "access";
+type SectionId = (typeof NAV)[number]["id"] | "access" | "notes";
 
 const num = (v: number | null | undefined) =>
   v === null || v === undefined ? "Unavailable" : v.toLocaleString();
@@ -87,6 +91,38 @@ const fullDayLabel = (date: string) =>
     weekday: "short", month: "short", day: "numeric",
   });
 
+function Sparkline({ values }: { values: Array<number | null> }) {
+  const nums = values.filter((v): v is number => v !== null);
+  if (nums.length < 2) return <p className="mt-2 text-xs text-ink-400">No trend yet</p>;
+  const max = Math.max(...nums, 1);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${26 - ((v ?? 0) / max) * 22}`).join(" ");
+  return (
+    <svg viewBox="0 0 100 28" className="mt-2 h-7 w-full" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="#DC2626" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+function ChangeChip({ value, invert = false }: { value: number | null | undefined; invert?: boolean }) {
+  if (value === null || value === undefined) return <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-ink-600">New</span>;
+  const good = invert ? value <= 0 : value >= 0;
+  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${good ? "bg-success-50 text-success-600" : "bg-primary-50 text-primary-700"}`}>{value > 0 ? "+" : ""}{value}%</span>;
+}
+function HealthRing({ score }: { score: number }) {
+  const r = 34, c = 2 * Math.PI * r;
+  return (
+    <div className="relative h-[92px] w-[92px] shrink-0" role="img" aria-label={`Health score ${score} of 100`}>
+      <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90">
+        <circle cx="42" cy="42" r={r} fill="none" stroke="#F3E8EA" strokeWidth="8" />
+        <circle cx="42" cy="42" r={r} fill="none" stroke="#DC2626" strokeWidth="8" strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c - (score / 100) * c} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-xl font-medium text-ink-900 tabular-nums">{score}</span>
+        <span className="text-[10px] text-ink-400">of 100</span>
+      </div>
+    </div>
+  );
+}
 function AnimatedSection({
   id, children, className = "",
 }: {
@@ -246,6 +282,14 @@ export default function Monitor() {
   const [active, setActive] = useState<SectionId>("overview");
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<Role>("support");
+  const [spark, setSpark] = useState<TimeSeries | null>(null);
+  const [activity, setActivity] = useState<Array<{type:string;label:string;at:string}> | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState("");
+  const [errQuery, setErrQuery] = useState("");
+  const [errResults, setErrResults] = useState<ErrorRow[] | null>(null);
+  const [notes, setNotes] = useState<Array<{id:string;author_email:string;body:string;created_at:string}> | null>(null);
+  const [noteBody, setNoteBody] = useState("");
 
   const loadSeries = useCallback(async (days: Period) => {
     setSeriesLoading(true);
@@ -274,13 +318,41 @@ export default function Monitor() {
         setFounders(r.founding_owners);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Monitor could not load. Try again.");
+      setError("This page is not available.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    api.get<TimeSeries>("/monitor/timeseries?days=7").then(setSpark).catch(() => setSpark(null));
+    api.get<{activity: typeof activity}>("/monitor/activity").then((r) => setActivity(r.activity)).catch(() => setActivity(null));
+    api.get<{notes: typeof notes}>("/monitor/notes").then((r) => setNotes(r.notes)).catch(() => setNotes(null));
+  }, [data?.generated_at]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdOpen((v) => !v); }
+      if (e.key === "Escape") setCmdOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const searchErrors = async () => {
+    try { const r = await api.get<{errors: ErrorRow[] | null}>(`/monitor/errors?q=${encodeURIComponent(errQuery)}`); setErrResults(r.errors); }
+    catch { setErrResults(null); }
+  };
+  const exportReport = async () => {
+    try { await api.download("/monitor/export", "submitiv-report.csv"); }
+    catch { toast.show("Export could not finish. Try again."); }
+  };
+  const addNote = async () => {
+    if (!noteBody.trim()) return;
+    try {
+      const r = await api.post<{note: {id:string;author_email:string;body:string;created_at:string}}>("/monitor/notes", { body: noteBody.trim() });
+      setNotes((prev) => [r.note, ...(prev ?? [])]); setNoteBody(""); toast.show("Note saved");
+    } catch (err) { toast.show(err instanceof Error ? err.message : "Note could not save."); }
+  };
   useEffect(() => { void loadSeries(period); }, [loadSeries, period]);
 
   useEffect(() => {
@@ -397,7 +469,7 @@ export default function Monitor() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-ink-900">
+    <div className="min-h-screen bg-[#F2F2F7] text-ink-900">
       <a href="#monitor-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-control focus:bg-primary-700 focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
@@ -461,12 +533,16 @@ export default function Monitor() {
               <Wordmark className="text-lg" />
               <Badge tone="info">Monitor</Badge>
               {data && <Badge tone="neutral">{data.role}</Badge>}
+              <button type="button" onClick={() => setCmdOpen(true)} aria-label="Search sections"
+                className="ml-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700">
+                <Search size={17} aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={refresh}
                 disabled={loading || seriesLoading}
-                aria-label="Refresh monitor"
-                className="ml-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700 disabled:opacity-50"
+                aria-label="Refresh"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700 disabled:opacity-50"
               >
                 <RefreshCw size={17} aria-hidden="true" className={loading || seriesLoading ? "animate-spin" : ""} />
               </button>
@@ -487,6 +563,9 @@ export default function Monitor() {
                   </p>
                 </div>
                 <div className="hidden items-center gap-2 lg:flex">
+                  <button type="button" onClick={() => setCmdOpen(true)} className="flex min-h-[44px] items-center gap-2 rounded-full border border-stone-200 bg-white px-4 text-sm text-ink-400">
+                    <Search size={15} aria-hidden="true" /> Search <span className="rounded bg-stone-100 px-1.5 text-[11px]">⌘K</span>
+                  </button>
                   <Link to="/dashboard" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-control px-3 text-sm font-medium text-ink-600 hover:bg-white hover:text-ink-900">
                     <ArrowLeft size={16} aria-hidden="true" /> Dashboard
                   </Link>
@@ -506,7 +585,7 @@ export default function Monitor() {
                     transition={{ duration: reduceMotion ? 0 : 0.28 }}
                   >
                     <Card elevation="flat" className="mt-6 rounded-panel p-5 sm:p-6">
-                      <p className="font-medium text-ink-900">Monitor could not open</p>
+                      <p className="font-medium text-ink-900">This page is not available</p>
                       <p className="mt-1 text-sm text-ink-600">{error}</p>
                       <Button className="mt-4" onClick={refresh}>Try again</Button>
                     </Card>
@@ -524,10 +603,10 @@ export default function Monitor() {
                 <>
                   <div className="mt-7 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                     {[
-                      { label: "Submissions today", value: num(data.today.submissions), detail: `${num(data.totals.submissions)} all time` },
-                      { label: "Quizzes today", value: num(data.today.quizzes_created), detail: `${num(data.totals.quizzes)} all time` },
-                      { label: "Quiz attempts", value: num(data.today.quiz_attempts), detail: "Started today" },
-                      { label: "Server errors", value: num(data.today.server_errors), detail: "Recorded today" },
+                      { label: "Submissions today", value: num(data.today.submissions), detail: `${num(data.totals.submissions)} all time`, change: data.change_percent?.submissions, sparkKey: "submissions" as const, invert: false },
+                      { label: "Quizzes today", value: num(data.today.quizzes_created), detail: `${num(data.totals.quizzes)} all time`, change: data.change_percent?.quizzes_created, sparkKey: "quizzes" as const, invert: false },
+                      { label: "Quiz attempts", value: num(data.today.quiz_attempts), detail: "Started today", change: data.change_percent?.quiz_attempts, sparkKey: "attempts" as const, invert: false },
+                      { label: "Server errors", value: num(data.today.server_errors), detail: "Recorded today", change: data.change_percent?.server_errors, sparkKey: "errors" as const, invert: true },
                     ].map((item, index) => (
                       <motion.div
                         key={item.label}
@@ -536,7 +615,11 @@ export default function Monitor() {
                         transition={{ duration: reduceMotion ? 0 : 0.36, delay: reduceMotion ? 0 : index * 0.05, ease: [0.16, 1, 0.3, 1] }}
                       >
                         <Card elevation="flat" className="h-full rounded-panel p-5">
-                          <Stat {...item} />
+                          <div className="flex items-start justify-between gap-2">
+                            <Stat label={item.label} value={item.value} detail={item.detail} />
+                            <ChangeChip value={item.change} invert={item.invert} />
+                          </div>
+                          <Sparkline values={(spark?.series ?? []).map((pt) => pt[item.sparkKey])} />
                         </Card>
                       </motion.div>
                     ))}
@@ -654,7 +737,15 @@ export default function Monitor() {
                     </div>
                     <Badge tone={allHealthy ? "success" : "danger"}>{allHealthy ? "All normal" : "Attention"}</Badge>
                   </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Card elevation="flat" className="flex items-center gap-4 rounded-panel p-5 sm:p-6">
+                      <HealthRing score={data.health_score ?? 0} />
+                      <div>
+                        <p className="text-sm font-medium text-ink-600">Health score</p>
+                        <p className="mt-1 text-sm leading-5 text-ink-900">{allHealthy ? "Everything is answering." : "Something needs attention."}</p>
+                        <p className="mt-1 text-xs text-ink-400">Current checks, not history.</p>
+                      </div>
+                    </Card>
                     <HealthCard icon={Globe} label="Frontend" status={data.health.frontend.status}
                       value={data.health.frontend.ms === null ? "Unavailable" : `${data.health.frontend.ms} ms`}
                       detail={data.health.frontend.url ?? "URL unavailable"} />
@@ -671,7 +762,14 @@ export default function Monitor() {
                   <AnimatedSection id="errors">
                     <Card elevation="flat" className="h-full rounded-panel p-5 sm:p-6">
                       <SectionHeading icon={AlertTriangle} title="Errors" help="Last server and AI failures, newest first." />
-                      <EventList rows={data.errors.recent} empty="No errors recorded. Good."
+                      <div className="mb-4 flex gap-2">
+                        <input value={errQuery} onChange={(e) => setErrQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchErrors(); }}
+                          placeholder="Search errors" aria-label="Search errors"
+                          className="min-h-[44px] flex-1 rounded-control border border-stone-200 px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600" />
+                        <Button variant="outline" size="sm" onClick={() => void searchErrors()}><Search size={15} aria-hidden="true" /> Search</Button>
+                        <Button variant="outline" size="sm" onClick={() => void exportReport()}><Download size={15} aria-hidden="true" /> Export</Button>
+                      </div>
+                      <EventList rows={errResults ?? data.errors.recent} empty="No errors recorded. Good."
                         canResolve={data.role !== "support"} onResolve={resolveError} />
                     </Card>
                   </AnimatedSection>
@@ -723,6 +821,40 @@ export default function Monitor() {
                     </Card>
                   </AnimatedSection>
                 </div>
+
+                <AnimatedSection id="activity">
+                  <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                    <SectionHeading icon={Activity} title="Live activity" help="Newest real events across Submitiv." />
+                    {activity === null ? <p className="py-4 text-sm text-ink-600">Unavailable right now.</p>
+                    : activity.length === 0 ? <p className="py-4 text-sm text-ink-600">Nothing yet. New activity will show here.</p>
+                    : <div className="divide-y divide-stone-100">{activity.map((item, i) => (
+                        <div key={`${item.at}-${i}`} className="flex items-center gap-3 py-3">
+                          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                            <span className="absolute h-full w-full rounded-full bg-primary-600 opacity-40 motion-safe:animate-ping" />
+                            <span className="relative h-2 w-2 rounded-full bg-primary-600" />
+                          </span>
+                          <p className="min-w-0 flex-1 truncate text-sm text-ink-900">{item.label}</p>
+                          <p className="shrink-0 text-xs text-ink-400">{when(item.at)}</p>
+                        </div>))}</div>}
+                  </Card>
+                </AnimatedSection>
+
+                <AnimatedSection id="notes">
+                  <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                    <SectionHeading icon={StickyNote} title="Team notes" help="Shared notes for owner, admin and support." />
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                      <div className="flex-1"><TextField label="Add a note" value={noteBody} onChange={(e) => setNoteBody(e.target.value)} placeholder="What should the team know?" /></div>
+                      <Button className="whitespace-nowrap" onClick={() => void addNote()}>Save note</Button>
+                    </div>
+                    {notes === null ? <p className="mt-4 text-sm text-ink-600">Notes unavailable. Apply the notes database update, then refresh.</p>
+                    : notes.length === 0 ? <p className="mt-4 text-sm text-ink-600">No notes yet.</p>
+                    : <div className="mt-4 divide-y divide-stone-100">{notes.map((n) => (
+                        <div key={n.id} className="py-3">
+                          <p className="text-sm leading-5 text-ink-900">{n.body}</p>
+                          <p className="mt-1 text-xs text-ink-400">{n.author_email} · {when(n.created_at)}</p>
+                        </div>))}</div>}
+                  </Card>
+                </AnimatedSection>
 
                 {data.role === "owner" && (
                   <AnimatedSection id="access">
@@ -777,6 +909,38 @@ export default function Monitor() {
           </main>
         </div>
       </div>
+
+      <AnimatePresence>
+        {cmdOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-start justify-center bg-ink-900/40 px-4 pt-24 backdrop-blur-sm"
+            onClick={() => setCmdOpen(false)} role="dialog" aria-modal="true" aria-label="Search sections">
+            <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md overflow-hidden rounded-panel bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2 border-b border-stone-100 px-4">
+                <Search size={16} className="text-ink-400" aria-hidden="true" />
+                <input autoFocus value={cmdQuery} onChange={(e) => setCmdQuery(e.target.value)} placeholder="Go to section"
+                  aria-label="Go to section" className="min-h-[52px] flex-1 text-base text-ink-900 outline-none" />
+                <button type="button" aria-label="Close search" onClick={() => setCmdOpen(false)}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-400"><X size={16} aria-hidden="true" /></button>
+              </div>
+              <div className="max-h-80 overflow-y-auto p-2">
+                {[...NAV, ...(data?.role === "owner" ? [{ id: "access" as SectionId, label: "Access", icon: Users }] : []),
+                  { id: "notes" as SectionId, label: "Team notes", icon: StickyNote }]
+                  .filter((item) => item.label.toLowerCase().includes(cmdQuery.toLowerCase()))
+                  .map((item) => (
+                    <button key={item.id} type="button"
+                      onClick={() => { setCmdOpen(false); setCmdQuery(""); goTo(item.id as SectionId); }}
+                      className="flex min-h-[48px] w-full items-center gap-3 rounded-control px-3 text-left text-sm font-medium text-ink-900 hover:bg-stone-50">
+                      <item.icon size={17} className="text-primary-700" aria-hidden="true" /> {item.label}
+                    </button>
+                  ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Mobile bottom navigation */}
       <nav

@@ -5,7 +5,7 @@ import { Skeleton } from "./ui/Skeleton.js";
 import { StatePage } from "./StatePage.js";
 import { Button } from "./ui/Button.js";
 
-export function ProtectedRoute({ children, requireWorkspace = true }: { children: ReactNode; requireWorkspace?: boolean }) {
+export function ProtectedRoute({ children, requireWorkspace = true, loginPath = "/login" }: { children: ReactNode; requireWorkspace?: boolean; loginPath?: string }) {
   const { firebaseUser, workspaces, loading, loadError, refreshOwner } = useAuth();
   const location = useLocation();
 
@@ -32,7 +32,7 @@ export function ProtectedRoute({ children, requireWorkspace = true }: { children
   }
 
   if (!firebaseUser) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to={loginPath} state={{ from: location }} replace />;
   }
 
   if (loadError && workspaces.length === 0) {

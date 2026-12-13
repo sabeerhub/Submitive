@@ -4,6 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   bucketMonitorSeries,
+  changePercent,
+  csvCell,
+  healthScore,
   formatBytes,
   lagosDateKey,
   lagosDayStart,
@@ -15,8 +18,8 @@ import { sanitizeMessage } from "../src/services/errorEvents.js";
 
 describe("monitor RBAC", () => {
   it("founding owner email always resolves to owner, case-insensitive", () => {
-    expect(resolveMonitorRole("MustaphaAbdulsalam1666@gmail.com", null, {})).toBe("owner");
-    expect(resolveMonitorRole("mustaphaabdulsalam1666@gmail.com", "support", {})).toBe("owner");
+    expect(resolveMonitorRole("SabeerVerse@gmail.com", null, {})).toBe("owner");
+    expect(resolveMonitorRole("sabeerverse@gmail.com", "support", {})).toBe("owner");
   });
 
   it("env owner list overrides the default", () => {
@@ -105,12 +108,14 @@ describe("monitor time series", () => {
       submissions: 1,
       quizzes: 0,
       errors: 0,
+      attempts: null,
     });
     expect(series[6]).toEqual({
       date: "2026-12-13",
       submissions: 2,
       quizzes: 1,
       errors: 0,
+      attempts: null,
     });
   });
 
@@ -150,5 +155,27 @@ describe("monitor migration contract", () => {
     expect(sql).toContain("alter table public.error_events enable row level security");
     expect(sql).toContain("alter table public.monitor_roles enable row level security");
     expect(sql).toContain("notify pgrst, 'reload schema'");
+  });
+});
+
+describe("premium monitor helpers", () => {
+  it("change percent is honest when yesterday is zero or unavailable", () => {
+    expect(changePercent(10, 5)).toBe(100);
+    expect(changePercent(3, 0)).toBeNull();
+    expect(changePercent(null, 5)).toBeNull();
+  });
+  it("health score reflects current checks and error rate", () => {
+    expect(healthScore({frontend:"up",backend:"up",database:"up"}, 0)).toBe(100);
+    expect(healthScore({frontend:"down",backend:"up",database:"up"}, 10)).toBe(55);
+  });
+  it("csv cells are escaped for support export", () => {
+    expect(csvCell('a,"b"')).toBe('"a,""b"""');
+    expect(csvCell(null)).toBe("");
+  });
+  it("notes migration is additive with RLS", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const sql = readFileSync(join(here, "../../database/migrations/20261213_monitor_notes.sql"), "utf8").toLowerCase();
+    expect(sql).toContain("create table if not exists public.monitor_notes");
+    expect(sql).toContain("enable row level security");
   });
 });

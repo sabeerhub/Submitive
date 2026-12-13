@@ -45,7 +45,7 @@ const ROUTE_TITLES: Array<[RegExp, string]> = [
   [/^\/workspaces/, "Your workspaces — Submitiv"],
   [/^\/onboarding/, "Name your workspace — Submitiv"],
   [/^\/invite\//, "Workspace invitation — Submitiv"],
-  [/^\/monitor/, "Monitor — Submitiv"],
+  [/^\/monitor/, "Login — Submitiv"],
 ];
 
 const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding", "/monitor"];
@@ -127,8 +127,8 @@ export default function App() {
       <Route path="/forms/new" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
       <Route path="/forms/:id/edit" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
 
-      {/* Monitor: separate dashboard, backend RBAC owner/admin/support */}
-      <Route path="/monitor" element={<ProtectedRoute requireWorkspace={false}><Monitor /></ProtectedRoute>} />
+      <Route path="/monitor/login" element={<Login plain redirectOverride="/monitor" />} />
+      <Route path="/monitor" element={<ProtectedRoute requireWorkspace={false} loginPath="/monitor/login"><Monitor /></ProtectedRoute>} />
 
       <Route path="*" element={<NotFound />} />
     </Routes>
