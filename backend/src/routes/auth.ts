@@ -6,6 +6,7 @@ import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getOwnerWorkspaceIds } from "../services/authorization.js";
 import { authLimiter } from "../middleware/rateLimiter.js";
+import { normalizeNotificationPrefs } from "../services/settings.js";
 
 export const authRouter = Router();
 
@@ -76,9 +77,13 @@ authRouter.get(
   authLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
+    const { data: me } = await supabase.from("owners")
+      .select("id, firebase_uid, email, full_name, avatar_url, notification_prefs, created_at")
+      .eq("id", req.owner!.id).maybeSingle();
+    const owner = me ? { ...me, notification_prefs: normalizeNotificationPrefs(me.notification_prefs) } : req.owner;
     const workspaceIds = await getOwnerWorkspaceIds(req.owner!.id);
     if (workspaceIds.length === 0) {
-      return res.json({ owner: req.owner, workspaces: [] });
+      return res.json({ owner, workspaces: [] });
     }
 
     const { data: memberships } = await supabase
@@ -91,6 +96,35 @@ authRouter.get(
       .order("created_at", { ascending: true });
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ owner: req.owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })) });
+    res.json({ owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })) });
   })
 );
+
+const profileSchema = z.object({ full_name: z.string().trim().min(1, "Enter your name.").max(120) });
+
+/** PATCH /api/auth/profile — update display name (email is Firebase identity). */
+authRouter.patch("/profile", authLimiter, requireAuth, asyncHandler(async (req, res) => {
+  const body = profileSchema.parse(req.body);
+  const { data, error } = await supabase.from("owners")
+    .update({ full_name: body.full_name, updated_at: new Date().toISOString() })
+    .eq("id", req.owner!.id)
+    .select("id, firebase_uid, email, full_name, avatar_url, notification_prefs, created_at").single();
+  if (error) throw new AppError(error.message, 500);
+  res.json({ owner: { ...data, notification_prefs: normalizeNotificationPrefs(data.notification_prefs) } });
+}));
+
+const prefsSchema = z.object({
+  new_submission_email: z.boolean(),
+  deadline_email: z.boolean(),
+  team_invite_email: z.boolean(),
+});
+
+/** PATCH /api/auth/notifications — email preferences, enforced at send time. */
+authRouter.patch("/notifications", authLimiter, requireAuth, asyncHandler(async (req, res) => {
+  const body = prefsSchema.parse(req.body);
+  const { data, error } = await supabase.from("owners")
+    .update({ notification_prefs: body, updated_at: new Date().toISOString() })
+    .eq("id", req.owner!.id).select("notification_prefs").single();
+  if (error) throw new AppError(error.message, 500);
+  res.json({ notification_prefs: normalizeNotificationPrefs(data.notification_prefs) });
+}));

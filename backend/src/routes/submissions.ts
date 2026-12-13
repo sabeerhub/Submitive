@@ -10,6 +10,7 @@ import { assertFormIsOpen } from "../services/deadlineEngine.js";
 import { receiptLimiter, reviewLimiter, submissionLimiter, trackingLimiter } from "../middleware/rateLimiter.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
 import { sendSubmissionConfirmation, sendOwnerNewSubmissionNotice } from "../services/email.js";
+import { prefEnabled } from "../services/settings.js";
 import { assertCanReviewSubmission, assertOwnerHasWorkspace, getOwnedSubmission } from "../services/authorization.js";
 import { REVIEW_STATUSES, mapReviewRpcError, parseIdempotencyKey, parseReviewInput } from "../services/review.js";
 import {
@@ -203,7 +204,7 @@ submissionsRouter.patch(
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, status, opens_at, closes_at, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners(email)))"
+        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, status, opens_at, closes_at, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners(email, notification_prefs)))"
       )
       .eq("id", submissionId)
       .single();
@@ -274,7 +275,7 @@ submissionsRouter.patch(
       }).catch((err) => console.error("[email] confirmation failed:", err));
     }
     const ownerEmail = form.workspace?.owner?.email;
-    if (ownerEmail) {
+    if (ownerEmail && prefEnabled(form.workspace?.owner?.notification_prefs, "new_submission_email")) {
       sendOwnerNewSubmissionNotice({
         to: ownerEmail,
         formTitle: form.title,
