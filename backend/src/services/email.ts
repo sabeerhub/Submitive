@@ -307,15 +307,11 @@ export async function sendMonitorAlert(params:{to:string;title:string;detail:str
 }
 
 /**
- * Forgot-password email, in the same design.
- *
- * NOT wired yet — honest limitation: password reset currently uses
- * Firebase Auth `sendPasswordResetEmail` (frontend/src/lib/auth.ts), and
- * Firebase sends its own template. Firebase Console only allows limited
- * text/colour edits; it cannot send this HTML. To use this design, the
- * backend must generate the reset link with the Firebase Admin SDK
- * (`generatePasswordResetLink`) and send it through Resend instead.
- * Until that is built, this builder is ready but unused.
+ * Forgot-password email, in the same locked design. Wired: the backend
+ * generates the reset link with the Firebase Admin SDK and sends it
+ * through Resend (services/passwordReset.ts), so Firebase's own plain
+ * template is never used. The reset URL is a secret — it appears only
+ * in this email, never in logs or API responses.
  */
 export function passwordResetHtml(params: { resetUrl: string }) {
   return wrapper(
@@ -325,4 +321,14 @@ export function passwordResetHtml(params: { resetUrl: string }) {
       small("This link expires soon and works once. If you did not ask for this, ignore this email. Your password stays the same."),
     "Reset your Submitiv password."
   );
+}
+
+/** Sends the reset email. Throws on failure (including missing API key);
+ *  the password-reset service swallows it to stay anti-enumeration. */
+export async function sendPasswordReset(params: { to: string; resetUrl: string }) {
+  await sendEmail({
+    to: params.to,
+    subject: "Reset your Submitiv password",
+    html: passwordResetHtml(params),
+  });
 }
