@@ -74,10 +74,10 @@ authRouter.post(
 );
 
 /** Staff landing path decided server-side; normal users only ever see their own path. */
-async function homePath(email: string): Promise<string> {
+async function homePath(email: string, emailVerified = false): Promise<string> {
   try {
     const { data } = await supabase.from("monitor_roles").select("role").eq("email", email.toLowerCase()).maybeSingle();
-    return landingPathForRole(resolveMonitorRole(email, data?.role ?? null));
+    return landingPathForRole(resolveMonitorRole(email, emailVerified ? data?.role ?? null : null));
   } catch {
     return landingPathForRole(resolveMonitorRole(email, null));
   }
@@ -95,7 +95,7 @@ authRouter.get(
     const owner = me ? { ...me, notification_prefs: normalizeNotificationPrefs(me.notification_prefs) } : req.owner;
     const workspaceIds = await getOwnerWorkspaceIds(req.owner!.id);
     if (workspaceIds.length === 0) {
-      return res.json({ owner, workspaces: [], home_path: await homePath(req.owner!.email) });
+      return res.json({ owner, workspaces: [], home_path: await homePath(req.owner!.email, req.owner!.emailVerified) });
     }
 
     const { data: memberships } = await supabase
@@ -104,11 +104,11 @@ authRouter.get(
     const { data, error } = await supabase
       .from("workspaces")
       .select("id, name, slug, logo_url, brand_color, plan, storage_used_bytes, storage_limit_bytes")
-      .in("id", workspaceIds)
+      .in("id", workspaceIds).is("deleted_at", null)
       .order("created_at", { ascending: true });
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })), home_path: await homePath(req.owner!.email) });
+    res.json({ owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })), home_path: await homePath(req.owner!.email, req.owner!.emailVerified) });
   })
 );
 

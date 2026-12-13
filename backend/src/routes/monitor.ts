@@ -47,7 +47,7 @@ function requireMonitor(minimum: MonitorRole = "support") {
         .eq("email", email.toLowerCase())
         .maybeSingle();
       tableRole = data?.role ?? null;
-      const role = resolveMonitorRole(email, tableRole);
+      const role = resolveMonitorRole(email, req.owner?.emailVerified ? tableRole : null);
       if (!roleAtLeast(role, minimum)) {
         return res.status(403).json({
           error: "This page is not available.",

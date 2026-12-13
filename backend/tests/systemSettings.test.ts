@@ -51,6 +51,11 @@ describe("system gate", () => {
       expect(gateDecision(down, "GET", path).blocked).toBe(false);
     }
   });
+  it("encoded and dot-segment paths cannot bypass maintenance", () => {
+    expect(gateDecision(down, "GET", "/api/auth/../forms/abc").blocked).toBe(true);
+    expect(gateDecision(down, "GET", "/api%2fforms%2fabc").blocked).toBe(true);
+    expect(gateDecision(down, "GET", "//api//forms//abc").blocked).toBe(true);
+  });
   it("feature toggles block only their own surface", () => {
     const noQuizy = withSettings({ quizy_enabled: false });
     expect(gateDecision(noQuizy, "GET", "/api/quiz/public/abc").blocked).toBe(true);
@@ -62,7 +67,8 @@ describe("system gate", () => {
 
     const noSubs = withSettings({ submissions_enabled: false });
     expect(gateDecision(noSubs, "POST", "/api/submissions").blocked).toBe(true);
-    expect(gateDecision(noSubs, "POST", "/api/submissions/abc/finalize").blocked).toBe(true);
+    expect(gateDecision(noSubs, "PATCH", "/api/submissions/abc/finalize").blocked).toBe(true);
+    expect(gateDecision(noSubs, "POST", "/api/submissions/abc/files/sign").blocked).toBe(true);
     expect(gateDecision(noSubs, "POST", "/api/submissions/track").blocked).toBe(false);
     expect(gateDecision(noSubs, "GET", "/api/submissions/manage").blocked).toBe(false);
   });

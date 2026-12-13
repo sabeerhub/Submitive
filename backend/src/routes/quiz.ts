@@ -371,6 +371,8 @@ async function getPublishedQuizBySlug(slug: string) {
   const { data: quiz, error } = await supabase.from("quizzes").select("*").eq("slug", slug).maybeSingle();
   if (error) throw new AppError(error.message, 500);
   if (!quiz || quiz.status === "draft") throw new AppError("We could not find that quiz link.", 404);
+  const { data: ws } = await supabase.from("workspaces").select("deleted_at").eq("id", quiz.workspace_id).maybeSingle();
+  if (ws?.deleted_at) throw new AppError("We could not find that quiz link.", 404);
   return quiz;
 }
 
@@ -480,8 +482,9 @@ async function finalizeAttempt(
     attempt.expires_at
   );
   const { graded, score, totalMarks } = gradeAttempt(questions, attempt.option_order ?? {}, toGrade);
-  const { error: answersError } = await supabase.from("quiz_answers").insert(
-    graded.map((g) => ({ attempt_id: attempt.id, ...g }))
+  const { error: answersError } = await supabase.from("quiz_answers").upsert(
+    graded.map((g) => ({ attempt_id: attempt.id, ...g })),
+    { onConflict: "attempt_id,question_id", ignoreDuplicates: true }
   );
   if (answersError) throw new AppError(answersError.message, 500);
   const { error: updateError } = await supabase

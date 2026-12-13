@@ -24,14 +24,7 @@ import { AppError } from "../middleware/errorHandler.js";
 
 /** Throws 404 (not 403 — avoid confirming the resource exists to a non-owner) if the owner isn't a member of the workspace. */
 export async function assertOwnerHasWorkspace(ownerId: string, workspaceId: string): Promise<void> {
-  const { data, error } = await supabase
-    .from("workspace_members")
-    .select("workspace_id")
-    .eq("workspace_id", workspaceId)
-    .eq("owner_id", ownerId)
-    .maybeSingle();
-  if (error) throw new AppError(error.message, 500);
-  if (!data) throw new AppError("Not found", 404);
+  if (!(await getWorkspaceRole(ownerId, workspaceId))) throw new AppError("Not found", 404);
 }
 
 /** All workspace IDs the given owner belongs to. */
@@ -62,11 +55,13 @@ export async function getWorkspaceRole(
 ): Promise<"owner" | "admin" | "member" | null> {
   const { data, error } = await supabase
     .from("workspace_members")
-    .select("role")
+    .select("role, workspaces(deleted_at)")
     .eq("workspace_id", workspaceId)
     .eq("owner_id", ownerId)
     .maybeSingle();
   if (error) throw new AppError(error.message, 500);
+  // Archived (Monitor) workspaces are closed to everyone until restored.
+  if ((data as any)?.workspaces?.deleted_at) return null;
   return (data?.role as "owner" | "admin" | "member" | undefined) ?? null;
 }
 

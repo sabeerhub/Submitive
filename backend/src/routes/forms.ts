@@ -26,7 +26,7 @@ const fieldSchema = z.object({
   description: z.string().max(400).optional(),
   is_required: z.boolean().default(false),
   validation: z.record(z.string(), z.unknown()).optional(),
-  options: z.array(z.string()).optional(),
+  options: z.array(z.string().max(200)).max(100).optional(),
   position: z.number().int().nonnegative(),
 });
 
@@ -43,9 +43,9 @@ const createFormSchema = z.object({
   allow_late: z.boolean().default(false),
   status: z.enum(["draft","live"]).default("live"),
   timezone: z.string().default("UTC"),
-  max_upload_size_mb: z.number().int().positive().max(500).default(50),
+  max_upload_size_mb: z.number().int().positive().max(100).default(50),
   max_files: z.number().int().positive().max(20).default(5),
-  allowed_file_types: z.array(z.string()).default(["pdf", "docx", "pptx", "zip", "jpg", "png"]),
+  allowed_file_types: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20).default(["pdf", "docx", "pptx", "zip", "jpg", "png"]).refine((types) => !types.some((t) => ["html","htm","svg","js","mjs","exe","bat","cmd","sh","php","jsp","asp","aspx"].includes(t)), "That file type cannot be accepted for safety."),
   duplicate_policy: z
     .enum(["unlimited", "one_per_email", "one_per_matric", "one_per_employee_id", "one_per_phone", "one_per_organization"])
     .default("unlimited"),
@@ -53,7 +53,7 @@ const createFormSchema = z.object({
   // their submission (reference + this identity).
   identity_mode: z.enum(["email", "registration", "email_or_registration"]).default("email_or_registration"),
   confirmation_message: z.string().max(500).optional(),
-  fields: z.array(fieldSchema).min(1),
+  fields: z.array(fieldSchema).min(1).max(100),
 });
 
 // ---- Owner-authenticated routes ----
@@ -148,7 +148,7 @@ formsRouter.get(
       .eq("id", formId)
       .order("position", { referencedTable: "form_fields", ascending: true })
       .single();
-    if (error) throw new AppError(error.message, 404);
+    if (error) throw new AppError("We could not find that.", 404);
 
     res.json({ form: data });
   })
@@ -156,7 +156,7 @@ formsRouter.get(
 
 const updateFormSchema = createFormSchema.partial().extend({
   status: z.enum(["draft", "live", "closed", "archived"]).optional(),
-  fields: z.array(fieldSchema).min(1).optional(),
+  fields: z.array(fieldSchema).min(1).max(100).optional(),
 });
 
 formsRouter.patch(
@@ -212,13 +212,13 @@ formsRouter.get(
         id, title, category, course_code, course_title, description, instructions, cover_image_url, status,
         opens_at, closes_at, allow_late, timezone, identity_mode, max_upload_size_mb, max_files,
         allowed_file_types, confirmation_message,
-        workspace:workspaces ( name, logo_url, brand_color ),
+        workspace:workspaces ( name, logo_url, brand_color, deleted_at ),
         form_fields ( id, field_type, label, placeholder, help_text, description, is_required, options, position )
       `)
       .eq("slug", req.params.slug)
       .single();
 
-    if (error || !form) throw new AppError("This submission link does not exist.", 404);
+    if (error || !form || (form as any).workspace?.deleted_at) throw new AppError("This submission link does not exist.", 404);
 
     const deadline = getDeadlineState(form);
     res.json({ form, deadline });

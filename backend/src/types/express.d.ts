@@ -9,6 +9,7 @@ declare global {
         id: string; // owners.id (Postgres uuid)
         firebaseUid: string;
         email: string;
+        emailVerified: boolean;
       };
       /** Set by requireFirebaseAuth — decoded Firebase claims, pre-provisioning. */
       /** Set by Monitor RBAC gate after role resolution. */
@@ -16,6 +17,7 @@ declare global {
       firebaseUser?: {
         uid: string;
         email: string;
+        emailVerified: boolean;
         name?: string;
       };
     }

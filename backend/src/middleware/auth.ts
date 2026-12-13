@@ -17,7 +17,7 @@ export async function requireFirebaseAuth(req: Request, res: Response, next: Nex
     }
     const idToken = header.slice("Bearer ".length);
     const decoded = await verifyFirebaseToken(idToken);
-    req.firebaseUser = { uid: decoded.uid, email: decoded.email ?? "", name: decoded.name };
+    req.firebaseUser = { uid: decoded.uid, email: decoded.email ?? "", emailVerified: decoded.email_verified === true, name: decoded.name };
     next();
   } catch {
     return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
@@ -58,7 +58,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
-    req.owner = { id: owner.id, firebaseUid: owner.firebase_uid, email: owner.email };
+    req.owner = { id: owner.id, firebaseUid: owner.firebase_uid, email: owner.email, emailVerified: decoded.email_verified === true };
     next();
   } catch (err) {
     recordEvent({ kind: "auth_failure", method: req.method, path: req.path, status: 401, message: "Invalid or expired login token" });
