@@ -286,6 +286,32 @@ describe("Team + Quizy migration RLS repair contract", () => {
     );
   });
 
+
+  // Live incident 2026-12-13: student submit failed with Postgres 42P10
+  // because live quiz_answers lacked the unique index behind the
+  // (attempt_id, question_id) ON CONFLICT arbiter. The dedicated repair
+  // must dedupe first, then create the index unconditionally (no
+  // notice-only DO block that can silently skip it again).
+  it("quiz answers unique repair dedupes then creates the arbiter index", () => {
+    const sql = readFileSync(
+      join(here, "../../database/migrations/20261213_quiz_answers_unique.sql"),
+      "utf8"
+    ).toLowerCase();
+    expect(sql).toContain("delete from public.quiz_answers");
+    expect(sql).toContain("partition by attempt_id, question_id");
+    expect(sql).toContain(
+      "create unique index if not exists uq_quiz_answers_attempt_question"
+    );
+    expect(sql).toContain("on public.quiz_answers (attempt_id, question_id)");
+    expect(sql.indexOf("delete from public.quiz_answers")).toBeLessThan(
+      sql.indexOf("create unique index if not exists uq_quiz_answers_attempt_question")
+    );
+    expect(sql).toContain("not i.indisunique");
+    expect(sql).toContain("notify pgrst, 'reload schema'");
+    expect(sql).not.toContain("drop table");
+    expect(sql).not.toContain("drop column");
+  });
+
   it("members embed names the FK column (ambiguous owners relationship live)", () => {
     const workspacesTs = readFileSync(join(here, "../src/routes/workspaces.ts"), "utf8");
     expect(workspacesTs).toContain("owner:owners!owner_id(id, email, full_name, avatar_url)");

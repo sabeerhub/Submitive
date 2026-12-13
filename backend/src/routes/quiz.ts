@@ -20,6 +20,8 @@ import {
   quizClosedForRevision,
   answersToGradeAtSubmit,
   attemptTimeUp,
+  isMissingOnConflictTarget,
+  missingGradedAnswers,
   newAttemptToken,
   attemptTokenMatches,
   generateQuizQuestionsWithAi,
@@ -496,11 +498,7 @@ async function finalizeAttempt(
     attempt.expires_at
   );
   const { graded, score, totalMarks } = gradeAttempt(questions, attempt.option_order ?? {}, toGrade);
-  const { error: answersError } = await supabase.from("quiz_answers").upsert(
-    graded.map((g) => ({ attempt_id: attempt.id, ...g })),
-    { onConflict: "attempt_id,question_id", ignoreDuplicates: true }
-  );
-  if (answersError) throw new AppError(answersError.message, 500);
+  await storeGradedAnswers(attempt.id, graded);
   const { error: updateError } = await supabase
     .from("quiz_attempts")
     .update({
@@ -513,6 +511,45 @@ async function finalizeAttempt(
     .is("submitted_at", null);
   if (updateError) throw new AppError(updateError.message, 500);
   return { score, totalMarks };
+}
+
+/**
+ * Store one answer row per question, exactly once.
+ * Normal path: upsert on the (attempt_id, question_id) unique index,
+ * ignoring duplicates so a retry/concurrent submit is idempotent.
+ * Live fallback: the pre-existing live quiz_answers table was missing
+ * that unique index, so Postgres rejected the arbiter with 42P10 and
+ * every student submit failed. Until
+ * 20261213_quiz_answers_unique.sql is applied live, fall back to
+ * reading stored answers and plain-inserting only the missing rows;
+ * a 23505 race (index applied meanwhile, or a concurrent submit won)
+ * re-reads and inserts whatever is still missing.
+ */
+async function storeGradedAnswers(
+  attemptId: string,
+  graded: Array<{ question_id: string; selected_index: number | null; is_correct: boolean; marks_awarded: number }>
+) {
+  const rows = graded.map((g) => ({ attempt_id: attemptId, ...g }));
+  const { error } = await supabase
+    .from("quiz_answers")
+    .upsert(rows, { onConflict: "attempt_id,question_id", ignoreDuplicates: true });
+  if (!error) return;
+  if (!isMissingOnConflictTarget(error)) throw new AppError(error.message, 500);
+
+  for (let pass = 0; pass < 3; pass++) {
+    const { data: existing, error: readError } = await supabase
+      .from("quiz_answers")
+      .select("question_id")
+      .eq("attempt_id", attemptId);
+    if (readError) throw new AppError(readError.message, 500);
+    const missing = missingGradedAnswers(rows, (existing ?? []).map((r) => r.question_id));
+    if (missing.length === 0) return;
+    const { error: insertError } = await supabase.from("quiz_answers").insert(missing);
+    if (!insertError) return;
+    if (insertError.code !== "23505") throw new AppError(insertError.message, 500);
+    // Lost a race: loop re-reads and inserts only what is still missing.
+  }
+  throw new AppError("We could not save your answers. Please try again.", 500);
 }
 
 /** POST /api/quiz/public/attempt/resume — refresh-safe: same paper back. */
