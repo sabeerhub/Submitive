@@ -135,12 +135,19 @@ workspacesRouter.get(
     const now = new Date();
     const since = new Date(now.getTime() - (days * 2 + 2) * 24 * 60 * 60 * 1000);
 
-    const { data: submissions, error } = await supabase
-      .from("submissions")
-      .select("submitted_at, form_id, status, review_status")
-      .eq("workspace_id", workspaceId)
-      .gte("submitted_at", since.toISOString());
-    if (error) throw new AppError(error.message, 500);
+    const submissions: any[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase
+        .from("submissions")
+        .select("submitted_at, form_id, status, review_status")
+        .eq("workspace_id", workspaceId)
+        .gte("submitted_at", since.toISOString())
+        .order("submitted_at", { ascending: true }).order("id", { ascending: true })
+        .range(offset, offset + 999);
+      if (error) throw new AppError(error.message, 500);
+      submissions.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
 
     const { data: forms, error: formsError } = await supabase
       .from("forms")
@@ -149,7 +156,7 @@ workspacesRouter.get(
     if (formsError) throw new AppError(formsError.message, 500);
 
     const { daily, total_submissions, previous_period_total, currentRows } = bucketDaily(
-      submissions ?? [],
+      submissions,
       days,
       timeZone,
       now

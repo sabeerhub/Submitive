@@ -153,3 +153,28 @@ export function csvCell(v:unknown):string{let t=String(v??"");if(/^[=+\-@\t\r]/.
 export function monitorSearchTerm(value: unknown): string {
   return String(value ?? "").trim().slice(0, 120).replace(/[%_,()\\"]/g, "");
 }
+
+/** Support sees masked PII only; admin/owner see full values. */
+export function maskEmail(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const [local, domain] = email.split("@");
+  if (!domain) return "***";
+  return `${(local ?? "").slice(0, 1)}***@${domain}`;
+}
+export function maskName(name: string | null | undefined): string | null {
+  if (!name) return null;
+  return name.trim().split(/\s+/).map((p) => `${p.slice(0, 1)}***`).join(" ");
+}
+export function maskRegistration(reg: string | null | undefined): string | null {
+  if (!reg) return null;
+  return reg.length <= 4 ? "***" : `***${reg.slice(-3)}`;
+}
+/** Redact every email inside an audit detail object (support view). */
+export function redactEmails(value: unknown): unknown {
+  if (typeof value === "string")
+    return value.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, (m) => maskEmail(m) ?? "***");
+  if (Array.isArray(value)) return value.map(redactEmails);
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactEmails(v)]));
+  return value;
+}

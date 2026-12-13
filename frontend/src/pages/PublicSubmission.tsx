@@ -28,6 +28,7 @@ type Step = "identity" | "workspace";
 interface SubmissionSession {
   submissionId: string;
   referenceNumber: string;
+  submitterToken?: string | null;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -186,13 +187,13 @@ export default function PublicSubmission() {
 
       const regField = identityFields.find((f) => f.field_type === "matric_number");
       const submitterReg = regField ? (values[regField.id] as string | undefined) : undefined;
-      const res = await api.post<{ submission_id: string; reference_number: string }>("/submissions", {
+      const res = await api.post<{ submission_id: string; reference_number: string; submitter_token?: string | null }>("/submissions", {
         form_slug: slug,
         values,
         submitter_email: submitterEmail ?? (extraIdentity.email.trim() || undefined),
         submitter_registration_number: submitterReg ?? (extraIdentity.registrationNumber.trim() || undefined),
       });
-      setSession({ submissionId: res.submission_id, referenceNumber: res.reference_number });
+      setSession({ submissionId: res.submission_id, referenceNumber: res.reference_number, submitterToken: res.submitter_token ?? null });
       setStep("workspace");
     } catch (err) {
       if (err instanceof ApiError && err.kind === "conflict") {
@@ -212,6 +213,7 @@ export default function PublicSubmission() {
 
     setSubmitting(true);
     setServerError(null);
+    const tokenHeaders = session.submitterToken ? { "x-submitter-token": session.submitterToken } : undefined;
     try {
       const fileFields = contentFields.filter((f) => f.field_type === "file_upload");
       for (const field of fileFields) {
@@ -221,7 +223,8 @@ export default function PublicSubmission() {
         uploadStageRef.current = `Uploading ${file.name}…`;
         const signed = await api.post<{ signed_url: string; token: string; path: string }>(
           `/submissions/${session.submissionId}/files/sign`,
-          { field_id: field.id, filename: file.name, mime_type: file.type || "application/octet-stream", size_bytes: file.size }
+          { field_id: field.id, filename: file.name, mime_type: file.type || "application/octet-stream", size_bytes: file.size },
+          tokenHeaders
         );
         await uploadFileToSignedUrl(signed.path, signed.token, file);
         await api.post(`/submissions/${session.submissionId}/files`, {
@@ -230,7 +233,7 @@ export default function PublicSubmission() {
           original_name: file.name,
           mime_type: file.type || "application/octet-stream",
           size_bytes: file.size,
-        });
+        }, tokenHeaders);
       }
 
       setUploadStage("Finishing your submission…");
@@ -240,7 +243,7 @@ export default function PublicSubmission() {
       );
       await api.patch<{ submission_id: string; reference_number: string }>(`/submissions/${session.submissionId}/finalize`, {
         values: contentValues,
-      });
+      }, tokenHeaders);
 
       sessionStorage.removeItem(`submitiv:${slug}`);
       navigate(`/s/${slug}/receipt/${session.submissionId}?ref=${session.referenceNumber}`);

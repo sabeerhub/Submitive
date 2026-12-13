@@ -73,23 +73,26 @@ async function loadQuestions(quizId: string): Promise<StoredQuestion[]> {
 }
 
 async function replaceQuestions(quizId: string, questions: z.infer<typeof quizQuestionInputSchema>[]) {
+  const rows = questions.map((q, i) => ({
+    position: i, question: q.question, question_type: q.question_type,
+    options: q.options, correct_index: q.correct_index, difficulty: q.difficulty,
+    marks: 1, explanation: q.explanation || null, source_ref: q.source_ref || null, source: q.source,
+  }));
+  // One transaction in Postgres; draft/attempt lock re-checked inside it.
+  const { error: rpcError } = await supabase.rpc("replace_quiz_questions", {
+    p_quiz_id: quizId, p_questions: rows,
+  });
+  if (!rpcError) return;
+  if (/QUIZ_LOCKED/.test(rpcError.message))
+    throw new AppError("This quiz is locked, so its questions cannot change.", 409);
+  if (!/replace_quiz_questions|PGRST202|function/.test(rpcError.message))
+    throw new AppError(rpcError.message, 500);
+  // Migration not applied yet: draft-only fallback (callers already gate).
   const { error: deleteError } = await supabase.from("quiz_questions").delete().eq("quiz_id", quizId);
   if (deleteError) throw new AppError(deleteError.message, 500);
-  if (questions.length === 0) return;
-  const rows = questions.map((q, i) => ({
-    quiz_id: quizId,
-    position: i,
-    question: q.question,
-    question_type: q.question_type,
-    options: q.options,
-    correct_index: q.correct_index,
-    difficulty: q.difficulty,
-    marks: 1,
-    explanation: q.explanation || null,
-    source_ref: q.source_ref || null,
-    source: q.source,
-  }));
-  const { error } = await supabase.from("quiz_questions").insert(rows);
+  if (rows.length === 0) return;
+  const { error } = await supabase.from("quiz_questions")
+    .insert(rows.map((r) => ({ ...r, quiz_id: quizId })));
   if (error) throw new AppError(error.message, 500);
 }
 
@@ -161,7 +164,12 @@ quizRouter.post(
       .select("*")
       .single();
     if (error) throw new AppError(error.message, 500);
-    await replaceQuestions(quiz.id, body.questions);
+    try {
+      await replaceQuestions(quiz.id, body.questions);
+    } catch (err) {
+      await supabase.from("quizzes").delete().eq("id", quiz.id); // no half-created quiz
+      throw err;
+    }
     res.status(201).json({ quiz });
   })
 );
@@ -312,13 +320,19 @@ quizRouter.post(
 
 async function loadResults(ownerId: string, quizId: string) {
   const quiz = await getManagedQuiz(ownerId, quizId);
-  const { data: attempts, error } = await supabase
-    .from("quiz_attempts")
-    .select("id, registration_number, score, total_marks, tab_switches, started_at, submitted_at")
-    .eq("quiz_id", quiz.id)
-    .order("registration_number", { ascending: true });
-  if (error) throw new AppError(error.message, 500);
-  const rows = attempts ?? [];
+  const attempts: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase
+      .from("quiz_attempts")
+      .select("id, registration_number, score, total_marks, tab_switches, started_at, submitted_at")
+      .eq("quiz_id", quiz.id)
+      .order("registration_number", { ascending: true }).order("id", { ascending: true })
+      .range(offset, offset + 999);
+    if (error) throw new AppError(error.message, 500);
+    attempts.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const rows = attempts;
   return {
     quiz,
     monitor: {

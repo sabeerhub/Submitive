@@ -110,7 +110,11 @@ formsRouter.post(
 
     const fieldsToInsert = body.fields.map((f) => ({ ...f, form_id: form.id }));
     const { error: fieldsError } = await supabase.from("form_fields").insert(fieldsToInsert);
-    if (fieldsError) throw new AppError(fieldsError.message, 500);
+    if (fieldsError) {
+      // No half-created form: remove it if its fields could not be saved.
+      await supabase.from("forms").delete().eq("id", form.id);
+      throw new AppError(fieldsError.message, 500);
+    }
 
     res.status(201).json({ form, submission_url: `${process.env.FRONTEND_URL}/s/${slug}` });
   })
@@ -182,16 +186,30 @@ formsRouter.patch(
     }
 
     if (fields) {
-      // Whole-form field replacement keeps the builder's save action simple
-      // and atomic — the alternative (diffing adds/edits/removes) adds
-      // complexity with little benefit before a form has submissions.
-      const { error: delError } = await supabase.from("form_fields").delete().eq("form_id", formId);
-      if (delError) throw new AppError(delError.message, 500);
-
-      const { error: insError } = await supabase
-        .from("form_fields")
-        .insert(fields.map((f) => ({ ...f, form_id: formId })));
-      if (insError) throw new AppError(insError.message, 500);
+      // One transaction in Postgres (replace_form_fields): preserves field
+      // ids by position so answers/files are never cascade-deleted, and
+      // refuses removing/retyping a field that already has answers.
+      const { error: rpcError } = await supabase.rpc("replace_form_fields", {
+        p_form_id: formId,
+        p_fields: fields,
+      });
+      if (rpcError) {
+        if (/FORM_FIELD_IN_USE/.test(rpcError.message))
+          throw new AppError("A field with answers cannot be removed or changed to another type. Create a new form for that change.", 409);
+        if (!/replace_form_fields|PGRST202|function/.test(rpcError.message))
+          throw new AppError(rpcError.message, 500);
+        // Migration not applied yet: safe fallback — never delete fields
+        // once submissions exist (that would cascade-delete answers).
+        const { count } = await supabase.from("submissions")
+          .select("id", { count: "exact", head: true }).eq("form_id", formId);
+        if ((count ?? 0) > 0)
+          throw new AppError("Fields cannot be changed after submissions arrive yet. Create a new form for that change.", 409);
+        const { error: delError } = await supabase.from("form_fields").delete().eq("form_id", formId);
+        if (delError) throw new AppError(delError.message, 500);
+        const { error: insError } = await supabase.from("form_fields")
+          .insert(fields.map((f) => ({ ...f, form_id: formId })));
+        if (insError) throw new AppError(insError.message, 500);
+      }
     }
 
     res.json({ success: true });
