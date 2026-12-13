@@ -148,3 +148,8 @@ export function healthScore(checks:{frontend:string;backend:string;database:stri
   return Math.max(0,Math.min(100,score));
 }
 export function csvCell(v:unknown):string{const t=String(v??"");return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t;}
+
+/** Safe search term for PostgREST ilike filters: strips filter syntax. */
+export function monitorSearchTerm(value: unknown): string {
+  return String(value ?? "").trim().slice(0, 120).replace(/[%_,()\\"]/g, "");
+}

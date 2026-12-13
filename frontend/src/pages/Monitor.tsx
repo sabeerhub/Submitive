@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity, AlertTriangle, ArrowLeft, BarChart3, Coins, Database, Gauge,
-  Download, Globe, HeartPulse, LayoutGrid, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
+  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
 } from "lucide-react";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer,
@@ -17,6 +17,7 @@ import { TextField } from "../components/ui/TextField.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
 import { api } from "../lib/api.js";
 import { useToast } from "../contexts/ToastContext.js";
+import { monitorPageFromPath, monitorPathForPage, type MonitorPageId } from "../lib/monitorNav.js";
 
 type Role = "owner" | "admin" | "support";
 type Period = 7 | 30;
@@ -66,17 +67,33 @@ interface TimeSeries {
 }
 interface RoleRow { email: string; role: Role; granted_by: string | null; created_at: string }
 
-const NAV = [
+const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; ownerOnly?: boolean }> = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "users", label: "Users", icon: Users },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "errors", label: "Errors", icon: AlertTriangle },
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "usage", label: "Usage", icon: Coins },
   { id: "system", label: "System", icon: Gauge },
-] as const;
-type SectionId = (typeof NAV)[number]["id"] | "access" | "notes";
+  { id: "notes", label: "Notes", icon: StickyNote },
+  { id: "access", label: "Access", icon: KeyRound, ownerOnly: true },
+];
+type SectionId = MonitorPageId;
+
+const PAGE_HEADINGS: Record<Exclude<MonitorPageId, "overview">, { title: string; help: string }> = {
+  analytics: { title: "Analytics.", help: "Real daily counts, never drawn as fake zero." },
+  users: { title: "Users.", help: "Real accounts, newest first." },
+  activity: { title: "Activity.", help: "Newest real events across Submitiv." },
+  health: { title: "Health.", help: "Checked when this page loads or refreshes." },
+  errors: { title: "Errors.", help: "Last server and AI failures, newest first." },
+  security: { title: "Security.", help: "Failed logins and rate-limit blocks today." },
+  usage: { title: "Usage.", help: "Usage counts that drive the bills." },
+  system: { title: "System.", help: "This backend process since its last restart." },
+  notes: { title: "Notes.", help: "Shared notes for owner, admin and support." },
+  access: { title: "Access.", help: "Who can open this dashboard, and what they can do." },
+};
 
 const num = (v: number | null | undefined) =>
   v === null || v === undefined ? "Unavailable" : v.toLocaleString();
@@ -133,10 +150,9 @@ function AnimatedSection({
     <motion.section
       id={id}
       initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.42, ease: [0.16, 1, 0.3, 1] }}
-      className={`scroll-mt-24 lg:scroll-mt-8 ${className}`}
+      className={className}
     >
       {children}
     </motion.section>
@@ -167,7 +183,7 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
     <div className="min-w-0 py-1">
       <p className="truncate text-2xl font-medium leading-8 tracking-tight text-ink-900 tabular-nums">{value}</p>
       <p className="mt-0.5 text-xs font-medium text-ink-600">{label}</p>
-      {detail && <p className="mt-0.5 truncate text-xs text-ink-400">{detail}</p>}
+      {detail && <p className="mt-0.5 text-xs leading-4 text-ink-400">{detail}</p>}
     </div>
   );
 }
@@ -269,6 +285,9 @@ function ChartTooltip({ active, payload, label }: {
 
 export default function Monitor() {
   const toast = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const page = monitorPageFromPath(location.pathname);
   const reduceMotion = useReducedMotion();
   const [data, setData] = useState<Overview | null>(null);
   const [series, setSeries] = useState<TimeSeries | null>(null);
@@ -279,7 +298,7 @@ export default function Monitor() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [seriesLoading, setSeriesLoading] = useState(true);
-  const [active, setActive] = useState<SectionId>("overview");
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<Role>("support");
   const [spark, setSpark] = useState<TimeSeries | null>(null);
@@ -290,6 +309,9 @@ export default function Monitor() {
   const [errResults, setErrResults] = useState<ErrorRow[] | null>(null);
   const [notes, setNotes] = useState<Array<{id:string;author_email:string;body:string;created_at:string}> | null>(null);
   const [noteBody, setNoteBody] = useState("");
+  const [usersData, setUsersData] = useState<{ total: number | null; new_today: number | null; new_7d: number | null; users: Array<{ email: string; full_name: string | null; created_at: string; workspaces: number | null }> | null } | null>(null);
+  const [userQuery, setUserQuery] = useState("");
+  const [usersLoading, setUsersLoading] = useState(false);
 
   const loadSeries = useCallback(async (days: Period) => {
     setSeriesLoading(true);
@@ -333,11 +355,23 @@ export default function Monitor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdOpen((v) => !v); }
-      if (e.key === "Escape") setCmdOpen(false);
+      if (e.key === "Escape") { setCmdOpen(false); setDrawerOpen(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const loadUsers = useCallback(async (q: string) => {
+    setUsersLoading(true);
+    try {
+      const r = await api.get<typeof usersData>(`/monitor/users${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+      setUsersData(r);
+    } catch {
+      setUsersData({ total: null, new_today: null, new_7d: null, users: null });
+    } finally {
+      setUsersLoading(false);
+    }
+  }, []);
+  useEffect(() => { if (page === "users") void loadUsers(""); }, [page, loadUsers, data?.generated_at]);
   const searchErrors = async () => {
     try { const r = await api.get<{errors: ErrorRow[] | null}>(`/monitor/errors?q=${encodeURIComponent(errQuery)}`); setErrResults(r.errors); }
     catch { setErrResults(null); }
@@ -356,22 +390,9 @@ export default function Monitor() {
   useEffect(() => { void loadSeries(period); }, [loadSeries, period]);
 
   useEffect(() => {
-    const sections = [...NAV.map((item) => item.id), "access"]
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el));
-    if (!sections.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible) setActive(visible.target.id as SectionId);
-      },
-      { rootMargin: "-18% 0px -62% 0px", threshold: [0, 0.2, 0.5] }
-    );
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [data]);
+    setDrawerOpen(false);
+    window.scrollTo({ top: 0 });
+  }, [page]);
 
   const refresh = () => {
     void load();
@@ -379,11 +400,8 @@ export default function Monitor() {
   };
 
   const goTo = (id: SectionId) => {
-    setActive(id);
-    document.getElementById(id)?.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "start",
-    });
+    setDrawerOpen(false);
+    navigate(monitorPathForPage(id));
   };
 
   const resolveError = async (id: string) => {
@@ -440,33 +458,72 @@ export default function Monitor() {
         .every((status) => status === "up")
     : false;
 
-  const navButton = (item: (typeof NAV)[number], mobile = false) => {
+  if (page === null) return <Navigate to="/monitor" replace />;
+
+  const visibleNav = NAV.filter((item) => !item.ownerOnly || data?.role === "owner");
+
+  const navButton = (item: (typeof NAV)[number], layoutId: string) => {
     const Icon = item.icon;
-    const selected = active === item.id;
+    const selected = page === item.id;
     return (
-      <button
+      <Link
         key={item.id}
-        type="button"
-        onClick={() => goTo(item.id)}
-        aria-current={selected ? "true" : undefined}
-        className={mobile
-          ? "relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 rounded-control px-1 text-[11px] font-medium"
-          : "relative flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 text-sm font-medium"}
+        to={monitorPathForPage(item.id)}
+        onClick={() => setDrawerOpen(false)}
+        aria-current={selected ? "page" : undefined}
+        className="relative flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 text-sm font-medium"
       >
         {selected && (
           <motion.span
-            layoutId={mobile ? "monitor-mobile-active" : "monitor-side-active"}
-            className={`absolute inset-0 ${mobile ? "bg-primary-50" : "bg-ink-900"} rounded-control`}
+            layoutId={layoutId}
+            className="absolute inset-0 rounded-control bg-ink-900"
             transition={{ duration: reduceMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
           />
         )}
-        <span className={`relative flex ${mobile ? "flex-col items-center gap-1" : "items-center gap-3"} ${selected ? (mobile ? "text-primary-700" : "text-white") : "text-ink-600"}`}>
-          <Icon size={mobile ? 19 : 18} aria-hidden="true" />
+        <span className={`relative flex items-center gap-3 ${selected ? "text-white" : "text-ink-600"}`}>
+          <Icon size={18} aria-hidden="true" />
           <span>{item.label}</span>
         </span>
-      </button>
+        {selected && <span className="relative ml-auto h-1.5 w-1.5 rounded-full bg-primary-500" aria-hidden="true" />}
+      </Link>
     );
   };
+
+  const sideNav = (layoutId: string) => (
+    <>
+      <div className="px-3">
+        <Wordmark className="text-xl" />
+        <div className="mt-5 flex items-center gap-2">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-ink-400">System monitor</p>
+          {data && <Badge tone="info">{data.role}</Badge>}
+        </div>
+        <p className="mt-2 text-sm leading-5 text-ink-600">
+          Health, usage and errors in one quiet place.
+        </p>
+      </div>
+
+      <nav aria-label="Monitor pages" className="mt-7 flex flex-col gap-1">
+        {visibleNav.map((item) => navButton(item, layoutId))}
+      </nav>
+
+      <div className="mt-auto space-y-3 pt-6">
+        <div className="rounded-card bg-stone-50 p-4">
+          <div className="flex items-center gap-2">
+            <span className={`h-2.5 w-2.5 rounded-full ${allHealthy ? "bg-success-500" : "bg-primary-600"}`} aria-hidden="true" />
+            <p className="text-sm font-medium text-ink-900">
+              {data ? (allHealthy ? "All systems normal" : "Needs attention") : "Checking systems"}
+            </p>
+          </div>
+          <p className="mt-1.5 text-xs leading-5 text-ink-400">
+            {data ? `Updated ${when(data.generated_at)}` : "Live status appears after loading."}
+          </p>
+        </div>
+        <Link to="/dashboard" className="flex min-h-[44px] items-center gap-2 rounded-control px-3 text-sm font-medium text-ink-600 transition-colors hover:bg-stone-50 hover:text-ink-900">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to dashboard
+        </Link>
+      </div>
+    </>
+  );
 
   return (
     <div className="min-h-screen bg-[#F2F2F7] text-ink-900">
@@ -475,65 +532,53 @@ export default function Monitor() {
       </a>
 
       <div className="mx-auto flex min-h-screen w-full max-w-[1440px]">
-        {/* Desktop side navigation */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-stone-200/80 bg-white/85 px-4 py-6 backdrop-blur-xl lg:flex xl:w-72">
-          <div className="px-3">
-            <Wordmark className="text-xl" />
-            <div className="mt-5 flex items-center gap-2">
-              <p className="text-xs font-medium uppercase tracking-[0.14em] text-ink-400">System monitor</p>
-              {data && <Badge tone="info">{data.role}</Badge>}
-            </div>
-            <p className="mt-2 text-sm leading-5 text-ink-600">
-              Health, usage and errors in one quiet place.
-            </p>
-          </div>
-
-          <nav aria-label="Monitor sections" className="mt-7 flex flex-col gap-1">
-            {NAV.map((item) => navButton(item))}
-            {data?.role === "owner" && (
-              <button
-                type="button"
-                onClick={() => goTo("access")}
-                aria-current={active === "access" ? "true" : undefined}
-                className="relative flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 text-sm font-medium"
-              >
-                {active === "access" && (
-                  <motion.span layoutId="monitor-side-active" className="absolute inset-0 rounded-control bg-ink-900"
-                    transition={{ duration: reduceMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }} />
-                )}
-                <span className={`relative flex items-center gap-3 ${active === "access" ? "text-white" : "text-ink-600"}`}>
-                  <Users size={18} aria-hidden="true" /> Access
-                </span>
-              </button>
-            )}
-          </nav>
-
-          <div className="mt-auto space-y-3">
-            <div className="rounded-card bg-stone-50 p-4">
-              <div className="flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${allHealthy ? "bg-success-500" : "bg-primary-600"}`} aria-hidden="true" />
-                <p className="text-sm font-medium text-ink-900">
-                  {data ? (allHealthy ? "All systems normal" : "Needs attention") : "Checking systems"}
-                </p>
-              </div>
-              <p className="mt-1.5 text-xs leading-5 text-ink-400">
-                {data ? `Updated ${when(data.generated_at)}` : "Live status appears after loading."}
-              </p>
-            </div>
-            <Link to="/dashboard" className="flex min-h-[44px] items-center gap-2 rounded-control px-3 text-sm font-medium text-ink-600 transition-colors hover:bg-stone-50 hover:text-ink-900">
-              <ArrowLeft size={16} aria-hidden="true" /> Back to dashboard
-            </Link>
-          </div>
+        {/* Side navigation — PC */}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-stone-200/80 bg-white/85 px-4 py-6 backdrop-blur-xl lg:flex xl:w-72">
+          {sideNav("monitor-side-active")}
         </aside>
 
+        {/* Side navigation — mobile drawer */}
+        <AnimatePresence>
+          {drawerOpen && (
+            <>
+              <motion.button
+                type="button"
+                aria-label="Close navigation"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.2 }}
+                className="fixed inset-0 z-40 bg-ink-900/40 backdrop-blur-sm lg:hidden"
+                onClick={() => setDrawerOpen(false)}
+              />
+              <motion.aside
+                role="dialog" aria-modal="true" aria-label="Monitor navigation"
+                initial={reduceMotion ? false : { x: "-100%" }}
+                animate={{ x: 0 }} exit={reduceMotion ? undefined : { x: "-100%" }}
+                transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className="fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-xs flex-col overflow-y-auto bg-white px-4 py-6 shadow-xl lg:hidden"
+                style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+              >
+                <button type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)}
+                  className="absolute right-3 top-3 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700">
+                  <X size={17} aria-hidden="true" />
+                </button>
+                {sideNav("monitor-drawer-active")}
+              </motion.aside>
+            </>
+          )}
+        </AnimatePresence>
+
         <div className="min-w-0 flex-1">
-          {/* Mobile top navigation */}
+          {/* Mobile top bar: hamburger opens the side nav, no bottom nav */}
           <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/85 px-4 py-3 backdrop-blur-xl lg:hidden">
             <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Open navigation"
+                aria-expanded={drawerOpen}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700">
+                <Menu size={18} aria-hidden="true" />
+              </button>
               <Wordmark className="text-lg" />
-              <Badge tone="info">Monitor</Badge>
               {data && <Badge tone="neutral">{data.role}</Badge>}
-              <button type="button" onClick={() => setCmdOpen(true)} aria-label="Search sections"
+              <button type="button" onClick={() => setCmdOpen(true)} aria-label="Search pages"
                 className="ml-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-stone-50 text-ink-700">
                 <Search size={17} aria-hidden="true" />
               </button>
@@ -549,7 +594,31 @@ export default function Monitor() {
             </div>
           </header>
 
-          <main id="monitor-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-12 lg:pt-10 xl:px-10">
+          <main id="monitor-main" className="mx-auto w-full max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pt-10 xl:px-10">
+            {page !== "overview" && (
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary-700">Submitiv operations</p>
+                  <h1 className="mt-2 font-display text-4xl font-medium leading-tight tracking-tight text-ink-900 sm:text-5xl">
+                    {PAGE_HEADINGS[page].title}
+                  </h1>
+                  <p className="mt-2 max-w-xl text-sm leading-6 text-ink-600 sm:text-base">
+                    {PAGE_HEADINGS[page].help}
+                    {data ? ` Updated ${when(data.generated_at)}.` : ""}
+                  </p>
+                </div>
+                <div className="hidden items-center gap-2 lg:flex">
+                  <button type="button" onClick={() => setCmdOpen(true)} className="flex min-h-[44px] items-center gap-2 rounded-full border border-stone-200 bg-white px-4 text-sm text-ink-400">
+                    <Search size={15} aria-hidden="true" /> Search <span className="rounded bg-stone-100 px-1.5 text-[11px]">⌘K</span>
+                  </button>
+                  <Button variant="outline" size="sm" onClick={refresh} disabled={loading || seriesLoading}>
+                    <RefreshCw size={16} aria-hidden="true" className={loading || seriesLoading ? "animate-spin" : ""} />
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+            )}
+            {page === "overview" && (
             <AnimatedSection id="overview">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0">
@@ -630,14 +699,32 @@ export default function Monitor() {
                 </>
               ) : null}
             </AnimatedSection>
+            )}
 
-            {data && (
-              <div className="mt-5 space-y-5">
-                <AnimatedSection id="analytics">
+            {page !== "overview" && !data && (
+              loading ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Loading">
+                  <Skeleton className="h-44 rounded-panel" />
+                  <Skeleton className="h-44 rounded-panel" />
+                  <Skeleton className="h-44 rounded-panel" />
+                </div>
+              ) : (
+                <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                  <p className="font-medium text-ink-900">This page is not available</p>
+                  <p className="mt-1 text-sm text-ink-600">This page is not available.</p>
+                  <Button className="mt-4" onClick={refresh}>Try again</Button>
+                </Card>
+              )
+            )}
+
+            {data && page !== "overview" && (
+              <div>
+                {page === "analytics" && (
+<AnimatedSection id="analytics">
                   <Card elevation="flat" className="overflow-hidden rounded-panel p-5 sm:p-6">
                     <SectionHeading
                       icon={BarChart3}
-                      title="Activity"
+                      title="Daily counts"
                       help={`Real daily counts · ${series?.timezone.replace("_", " ") ?? "Africa Lagos"} time`}
                       action={(
                         <div className="flex rounded-full bg-stone-100 p-1" role="group" aria-label="Analytics period">
@@ -728,11 +815,13 @@ export default function Monitor() {
                     ) : null}
                   </Card>
                 </AnimatedSection>
+)}
 
-                <AnimatedSection id="health">
+                {page === "health" && (
+<AnimatedSection id="health">
                   <div className="mb-4 flex items-end justify-between gap-3 px-1">
                     <div>
-                      <h2 className="text-xl font-medium tracking-tight text-ink-900">Health</h2>
+                      <h2 className="text-xl font-medium tracking-tight text-ink-900">Current checks</h2>
                       <p className="mt-1 text-sm text-ink-600">Checked when this page loads or refreshes.</p>
                     </div>
                     <Badge tone={allHealthy ? "success" : "danger"}>{allHealthy ? "All normal" : "Attention"}</Badge>
@@ -757,15 +846,16 @@ export default function Monitor() {
                       detail={data.health.database.ms === null ? "No answer from database" : "Response time"} />
                   </div>
                 </AnimatedSection>
+)}
 
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-                  <AnimatedSection id="errors">
+                  {page === "errors" && (
+<AnimatedSection id="errors">
                     <Card elevation="flat" className="h-full rounded-panel p-5 sm:p-6">
-                      <SectionHeading icon={AlertTriangle} title="Errors" help="Last server and AI failures, newest first." />
-                      <div className="mb-4 flex gap-2">
+                      <SectionHeading icon={AlertTriangle} title="Recent failures" help="Last server and AI failures, newest first." />
+                      <div className="mb-4 flex flex-wrap gap-2">
                         <input value={errQuery} onChange={(e) => setErrQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchErrors(); }}
                           placeholder="Search errors" aria-label="Search errors"
-                          className="min-h-[44px] flex-1 rounded-control border border-stone-200 px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600" />
+                          className="min-h-[44px] min-w-0 flex-1 basis-40 rounded-control border border-stone-200 px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600" />
                         <Button variant="outline" size="sm" onClick={() => void searchErrors()}><Search size={15} aria-hidden="true" /> Search</Button>
                         <Button variant="outline" size="sm" onClick={() => void exportReport()}><Download size={15} aria-hidden="true" /> Export</Button>
                       </div>
@@ -773,10 +863,12 @@ export default function Monitor() {
                         canResolve={data.role !== "support"} onResolve={resolveError} />
                     </Card>
                   </AnimatedSection>
+)}
 
-                  <AnimatedSection id="security">
+                  {page === "security" && (
+<AnimatedSection id="security">
                     <Card elevation="flat" className="h-full rounded-panel p-5 sm:p-6">
-                      <SectionHeading icon={ShieldCheck} title="Security" help="Failed logins and rate-limit blocks today." />
+                      <SectionHeading icon={ShieldCheck} title="Today" help="Failed logins and rate-limit blocks today." />
                       <div className="mb-4 grid grid-cols-2 gap-4 rounded-card bg-stone-50 p-4">
                         <Stat label="Failed logins" value={num(data.security.failed_logins_today)} />
                         <Stat label="Rate limits" value={num(data.security.rate_limits_today)} />
@@ -784,8 +876,10 @@ export default function Monitor() {
                       <EventList rows={data.security.recent} empty="No security events recorded." />
                     </Card>
                   </AnimatedSection>
+)}
 
-                  <AnimatedSection id="usage">
+                  {page === "usage" && (
+<AnimatedSection id="usage">
                     <Card elevation="flat" className="h-full rounded-panel p-5 sm:p-6">
                       <SectionHeading icon={Coins} title="Cost and usage" help="Usage counts that drive the bills." />
                       <div className="grid grid-cols-2 gap-x-4 gap-y-5">
@@ -797,10 +891,12 @@ export default function Monitor() {
                       <p className="mt-5 border-t border-stone-100 pt-4 text-xs leading-5 text-ink-400">{data.cost.note}</p>
                     </Card>
                   </AnimatedSection>
+)}
 
-                  <AnimatedSection id="system">
+                  {page === "system" && (
+<AnimatedSection id="system">
                     <Card elevation="flat" className="h-full rounded-panel p-5 sm:p-6">
-                      <SectionHeading icon={Gauge} title="System" help="This backend process since its last restart." />
+                      <SectionHeading icon={Gauge} title="Backend process" help="This backend process since its last restart." />
                       <div className="divide-y divide-stone-100 text-sm">
                         {[
                           ["Deploy version", data.system.deploy_version],
@@ -820,9 +916,52 @@ export default function Monitor() {
                       </div>
                     </Card>
                   </AnimatedSection>
-                </div>
+)}
 
-                <AnimatedSection id="activity">
+                {page === "users" && (
+                <AnimatedSection id="users">
+                  <div className="mb-5 grid grid-cols-3 gap-3 sm:gap-4">
+                    {[
+                      { label: "Total users", value: num(usersData?.total) },
+                      { label: "New today", value: num(usersData?.new_today) },
+                      { label: "New in 7 days", value: num(usersData?.new_7d) },
+                    ].map((item) => (
+                      <Card key={item.label} elevation="flat" className="rounded-panel p-4 sm:p-5">
+                        <Stat label={item.label} value={item.value} />
+                      </Card>
+                    ))}
+                  </div>
+                  <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                    <SectionHeading icon={Users} title="Recent users" help="Name, email, joined date and workspace count. No passwords, ever." />
+                    <div className="mb-4 flex flex-wrap gap-2">
+                      <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") void loadUsers(userQuery.trim()); }}
+                        placeholder="Search name or email" aria-label="Search users"
+                        className="min-h-[44px] min-w-0 flex-1 rounded-control border border-stone-200 px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600" />
+                      <Button variant="outline" size="sm" onClick={() => void loadUsers(userQuery.trim())}>
+                        <Search size={15} aria-hidden="true" /> Search
+                      </Button>
+                    </div>
+                    {usersLoading && !usersData ? <Skeleton className="h-44 rounded-card" />
+                    : !usersData || usersData.users === null ? <p className="py-4 text-sm text-ink-600">Users unavailable right now.</p>
+                    : usersData.users.length === 0 ? <p className="py-4 text-sm text-ink-600">No users found.</p>
+                    : <div className="divide-y divide-stone-100">{usersData.users.map((u) => (
+                        <div key={u.email} className="flex min-h-[56px] items-center gap-3 py-2.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-medium text-ink-600" aria-hidden="true">
+                            {(u.full_name ?? u.email).slice(0, 1).toUpperCase()}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-ink-900">{u.full_name ?? u.email}</p>
+                            <p className="truncate text-xs text-ink-400">{u.email}</p>
+                            <p className="text-xs text-ink-400">Joined {when(u.created_at)} · {u.workspaces === null ? "workspaces unavailable" : `${u.workspaces} workspace${u.workspaces === 1 ? "" : "s"}`}</p>
+                          </div>
+                        </div>))}</div>}
+                  </Card>
+                </AnimatedSection>
+                )}
+
+                {page === "activity" && (
+<AnimatedSection id="activity">
                   <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
                     <SectionHeading icon={Activity} title="Live activity" help="Newest real events across Submitiv." />
                     {activity === null ? <p className="py-4 text-sm text-ink-600">Unavailable right now.</p>
@@ -838,8 +977,10 @@ export default function Monitor() {
                         </div>))}</div>}
                   </Card>
                 </AnimatedSection>
+)}
 
-                <AnimatedSection id="notes">
+                {page === "notes" && (
+<AnimatedSection id="notes">
                   <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
                     <SectionHeading icon={StickyNote} title="Team notes" help="Shared notes for owner, admin and support." />
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -855,8 +996,9 @@ export default function Monitor() {
                         </div>))}</div>}
                   </Card>
                 </AnimatedSection>
+)}
 
-                {data.role === "owner" && (
+                {page === "access" && data.role === "owner" && (
                   <AnimatedSection id="access">
                     <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
                       <SectionHeading icon={Users} title="Monitor access" help="Owner full control. Admin can resolve errors. Support can only view." />
@@ -904,6 +1046,12 @@ export default function Monitor() {
                     </Card>
                   </AnimatedSection>
                 )}
+                {page === "access" && data.role !== "owner" && (
+                  <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                    <p className="font-medium text-ink-900">This page is not available</p>
+                    <p className="mt-1 text-sm text-ink-600">This page is not available.</p>
+                  </Card>
+                )}
               </div>
             )}
           </main>
@@ -914,20 +1062,19 @@ export default function Monitor() {
         {cmdOpen && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-[100] flex items-start justify-center bg-ink-900/40 px-4 pt-24 backdrop-blur-sm"
-            onClick={() => setCmdOpen(false)} role="dialog" aria-modal="true" aria-label="Search sections">
+            onClick={() => setCmdOpen(false)} role="dialog" aria-modal="true" aria-label="Search pages">
             <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="w-full max-w-md overflow-hidden rounded-panel bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-2 border-b border-stone-100 px-4">
                 <Search size={16} className="text-ink-400" aria-hidden="true" />
-                <input autoFocus value={cmdQuery} onChange={(e) => setCmdQuery(e.target.value)} placeholder="Go to section"
-                  aria-label="Go to section" className="min-h-[52px] flex-1 text-base text-ink-900 outline-none" />
+                <input autoFocus value={cmdQuery} onChange={(e) => setCmdQuery(e.target.value)} placeholder="Go to page"
+                  aria-label="Go to page" className="min-h-[52px] flex-1 text-base text-ink-900 outline-none" />
                 <button type="button" aria-label="Close search" onClick={() => setCmdOpen(false)}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-400"><X size={16} aria-hidden="true" /></button>
               </div>
               <div className="max-h-80 overflow-y-auto p-2">
-                {[...NAV, ...(data?.role === "owner" ? [{ id: "access" as SectionId, label: "Access", icon: Users }] : []),
-                  { id: "notes" as SectionId, label: "Team notes", icon: StickyNote }]
+                {visibleNav
                   .filter((item) => item.label.toLowerCase().includes(cmdQuery.toLowerCase()))
                   .map((item) => (
                     <button key={item.id} type="button"
@@ -942,16 +1089,6 @@ export default function Monitor() {
         )}
       </AnimatePresence>
 
-      {/* Mobile bottom navigation */}
-      <nav
-        aria-label="Monitor sections"
-        className="fixed inset-x-3 bottom-3 z-40 rounded-panel border border-stone-200/80 bg-white/90 p-1.5 shadow-lg backdrop-blur-xl lg:hidden"
-        style={{ paddingBottom: "max(0.375rem, env(safe-area-inset-bottom))" }}
-      >
-        <div className="flex">
-          {NAV.slice(0, 5).map((item) => navButton(item, true))}
-        </div>
-      </nav>
     </div>
   );
 }

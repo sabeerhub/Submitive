@@ -15,6 +15,7 @@ import {
   isMonitorRole,
   lagosDayStart,
   monitorOwnerEmails,
+  monitorSearchTerm,
   monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
@@ -473,6 +474,36 @@ monitorRouter.post("/notes", requireAuth, requireMonitor("support"), asyncHandle
   const {data,error}=await supabase.from("monitor_notes").insert({author_email:req.owner!.email.toLowerCase(),body:body.body}).select("id,author_email,body,created_at").single();
   if(error) throw new AppError("Notes are not available right now.",503);
   res.status(201).json({note:data});
+}));
+
+
+// Users: real accounts from owners. Never returns firebase_uid or secrets.
+monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
+  const q=monitorSearchTerm(req.query.q);
+  const today=lagosDayStart();
+  const weekAgo=new Date(today.getTime()-6*24*60*60*1000);
+  let query=supabase.from("owners").select("id,email,full_name,created_at").order("created_at",{ascending:false}).limit(50);
+  if(q) query=query.or(`email.ilike.%${q}%,full_name.ilike.%${q}%`);
+  const [total,newToday,new7d,list]=await Promise.all([
+    countRows("owners"),
+    countRows("owners","created_at",today),
+    countRows("owners","created_at",weekAgo),
+    query,
+  ]);
+  if(list.error) return res.json({total,new_today:newToday,new_7d:new7d,users:null});
+  const rows=(list.data??[]) as Array<{id:string;email:string;full_name:string|null;created_at:string}>;
+  let workspaceCounts: Record<string,number>|null=null;
+  if(rows.length){
+    const {data:members,error:memberError}=await supabase.from("workspace_members").select("owner_id").in("owner_id",rows.map(r=>r.id));
+    if(!memberError&&members){
+      workspaceCounts={};
+      for(const m of members as Array<{owner_id:string}>) workspaceCounts[m.owner_id]=(workspaceCounts[m.owner_id]??0)+1;
+    }
+  } else workspaceCounts={};
+  res.json({
+    total,new_today:newToday,new_7d:new7d,
+    users:rows.map(r=>({email:r.email,full_name:r.full_name,created_at:r.created_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
+  });
 }));
 
 export { isMonitorRole };

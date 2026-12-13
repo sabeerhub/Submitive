@@ -127,7 +127,7 @@ export default function App() {
       <Route path="/forms/new" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
       <Route path="/forms/:id/edit" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
 
-      <Route path="/monitor" element={<ProtectedRoute requireWorkspace={false}><Monitor /></ProtectedRoute>} />
+      <Route path="/monitor/*" element={<ProtectedRoute requireWorkspace={false}><Monitor /></ProtectedRoute>} />
 
       <Route path="*" element={<NotFound />} />
     </Routes>
