@@ -27,12 +27,12 @@ export default function ForgotPassword() {
       await requestPasswordReset(values.email);
       setSent(true);
     } catch (err) {
-      const code = (err as { code?: string })?.code ?? "";
-      if (code.includes("network-request-failed") || code.includes("too-many-requests")) {
+      const status = (err as { status?: number })?.status ?? -1;
+      if (status === 0 || status === 429) {
         // Transport problems are safe to name — they reveal nothing
         // about whether the account exists.
         setSendError(
-          code.includes("too-many-requests")
+          status === 429
             ? "Too many tries in a short time. Please wait a few minutes, then try again."
             : "You seem to be offline. Check your connection, then try again."
         );

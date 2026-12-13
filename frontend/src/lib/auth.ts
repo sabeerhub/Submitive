@@ -2,12 +2,12 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
-  sendPasswordResetEmail,
   sendEmailVerification,
   signOut,
   updateProfile,
 } from "firebase/auth";
 import { auth, googleProvider } from "./firebase.js";
+import { api } from "./api.js";
 
 export async function registerWithEmail(fullName: string, email: string, password: string) {
   const cred = await createUserWithEmailAndPassword(auth, email, password);
@@ -26,8 +26,14 @@ export async function loginWithGoogle() {
   return cred.user;
 }
 
+/**
+ * Password reset goes through our backend, not Firebase's own email:
+ * the backend generates the link with the Firebase Admin SDK and sends
+ * it via Resend in the Submitiv email design. The backend always
+ * answers generically, so this never reveals whether an account exists.
+ */
 export async function requestPasswordReset(email: string) {
-  await sendPasswordResetEmail(auth, email);
+  await api.post("/auth/forgot-password", { email });
 }
 
 export async function logout() {

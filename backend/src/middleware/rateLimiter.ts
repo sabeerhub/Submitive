@@ -117,3 +117,30 @@ export const quizAiLimiter = rateLimit({
   legacyHeaders: false,
   handler: limited("Too many AI generation tries. Please wait a minute, then try again."),
 });
+
+/** Public forgot-password, per IP: 10 tries per 15 minutes. Far above a
+ *  person who forgot their password, caps scripted reset spam. The 429
+ *  is returned before any account lookup, so it reveals nothing about
+ *  whether an email has an account. */
+export const passwordResetIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: limited("Too many reset tries in a short time. Please wait a few minutes, then try again."),
+});
+
+/** Public forgot-password, per email address: 5 reset emails per hour,
+ *  so one inbox cannot be flooded from many IPs. Keyed on the submitted
+ *  address only (never stored or logged), applied before any lookup. */
+export const passwordResetEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    return email ? `reset:${email}` : "reset:unknown";
+  },
+  handler: limited("Too many reset tries in a short time. Please wait a few minutes, then try again."),
+});

@@ -31,3 +31,17 @@ export async function verifyFirebaseToken(idToken: string) {
   // Throws if invalid/expired — caller (auth middleware) converts to 401.
   return auth.verifyIdToken(idToken, /* checkRevoked */ true);
 }
+
+/**
+ * Generates a one-time password-reset link for an existing account.
+ * Throws (e.g. auth/user-not-found) when no account exists — the caller
+ * must swallow that and answer generically so the endpoint never reveals
+ * which emails have accounts. The link is a secret: send it only to the
+ * account's own email, never log it, never return it in a response.
+ * No continue URL is set, so the link opens Firebase's hosted reset page,
+ * which needs no extra authorized-domain setup.
+ */
+export async function generatePasswordResetLink(email: string): Promise<string> {
+  const auth = getAuth(getFirebaseApp());
+  return auth.generatePasswordResetLink(email);
+}

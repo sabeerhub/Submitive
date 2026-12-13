@@ -5,8 +5,9 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getOwnerWorkspaceIds } from "../services/authorization.js";
-import { authLimiter } from "../middleware/rateLimiter.js";
+import { authLimiter, passwordResetIpLimiter, passwordResetEmailLimiter } from "../middleware/rateLimiter.js";
 import { normalizeNotificationPrefs } from "../services/settings.js";
+import { processPasswordReset, FORGOT_PASSWORD_MESSAGE } from "../services/passwordReset.js";
 
 export const authRouter = Router();
 
@@ -128,3 +129,29 @@ authRouter.patch("/notifications", authLimiter, requireAuth, asyncHandler(async 
   if (error) throw new AppError(error.message, 500);
   res.json({ notification_prefs: normalizeNotificationPrefs(data.notification_prefs) });
 }));
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().max(254),
+});
+
+/**
+ * POST /api/auth/forgot-password — public, anti-enumeration.
+ * Always answers the same generic message for any well-formed email,
+ * whether or not an account exists, and does the link generation +
+ * email send in the background so response timing reveals nothing.
+ * The reset link is emailed via Resend in the locked email design;
+ * Firebase's own template is never used. Rate-limited per IP and
+ * per email address before any account lookup.
+ */
+authRouter.post(
+  "/forgot-password",
+  passwordResetIpLimiter,
+  passwordResetEmailLimiter,
+  asyncHandler(async (req, res) => {
+    const parsed = forgotPasswordSchema.safeParse(req.body ?? {});
+    if (parsed.success) {
+      void processPasswordReset(parsed.data.email);
+    }
+    res.json({ message: FORGOT_PASSWORD_MESSAGE });
+  })
+);
