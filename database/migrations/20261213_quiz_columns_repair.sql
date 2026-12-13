@@ -9,10 +9,15 @@
 -- Audit result: every backend-used column already has an
 -- add-column-if-not-exists guard in 20261213_quiz_generator.sql, including
 -- course_title. So the live apply either ran an older/truncated copy or the
--- PostgREST schema cache never picked the columns up. This file is the
--- unmistakable re-apply: public-qualified, ONLY column guards for every
--- column the backend inserts/updates/selects/filters on, then a schema
--- reload. Safe to re-run; additive only; nothing is dropped or rewritten.
+-- PostgREST schema cache never picked the columns up. The live direct fix
+-- added the 24 columns that were actually missing live and relaxed legacy
+-- NOT NULL columns the current backend no longer writes (quizzes.user_id,
+-- quiz_questions.prompt, quiz_questions.correct_answer,
+-- quiz_attempts.user_id). This file is the unmistakable re-apply matching
+-- that live fix: public-qualified column guards for every column the
+-- backend inserts/updates/selects/filters on (all 24 live-added columns
+-- included), the same guarded legacy NOT NULL relaxations, then a schema
+-- reload. Safe to re-run; no table or column is dropped or rewritten.
 --
 -- Columns audited from backend/src/routes/quiz.ts (insert/update/select/
 -- eq/order/is/in + row property access), backend/src/services/quiz.ts
@@ -104,6 +109,55 @@ alter table public.quiz_answers add column if not exists question_id uuid;
 alter table public.quiz_answers add column if not exists selected_index integer;
 alter table public.quiz_answers add column if not exists is_correct boolean not null default false;
 alter table public.quiz_answers add column if not exists marks_awarded numeric not null default 0;
+
+-- Legacy pre-Quizy tables carried NOT NULL columns the current backend
+-- never writes, so inserts failed even once every new column existed.
+-- Match the live direct fix: drop NOT NULL only where the legacy column
+-- still exists and is still NOT NULL (guarded, safe to re-run, and a
+-- no-op on fresh schemas that never had these columns).
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'quizzes'
+      and column_name = 'user_id' and is_nullable = 'NO'
+  ) then
+    execute 'alter table public.quizzes alter column user_id drop not null';
+  end if;
+end $$;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'quiz_questions'
+      and column_name = 'prompt' and is_nullable = 'NO'
+  ) then
+    execute 'alter table public.quiz_questions alter column prompt drop not null';
+  end if;
+end $$;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'quiz_questions'
+      and column_name = 'correct_answer' and is_nullable = 'NO'
+  ) then
+    execute 'alter table public.quiz_questions alter column correct_answer drop not null';
+  end if;
+end $$;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'quiz_attempts'
+      and column_name = 'user_id' and is_nullable = 'NO'
+  ) then
+    execute 'alter table public.quiz_attempts alter column user_id drop not null';
+  end if;
+end $$;
 
 -- The exact live failure was a schema-cache miss; force PostgREST to
 -- reload so the API sees every column above immediately.
