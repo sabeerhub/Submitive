@@ -5,6 +5,7 @@ import App from "./App.js";
 import { AuthProvider } from "./contexts/AuthContext.js";
 import { ToastProvider } from "./contexts/ToastContext.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
+import "glisse/styles.css";
 import "./styles/globals.css";
 
 createRoot(document.getElementById("root")!).render(
