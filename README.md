@@ -11,7 +11,7 @@ and the **server** — not the phone clock — enforces the deadline. With
 class quiz.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-217%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-226%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 **Live:** [submitive.vercel.app](https://submitive.vercel.app) · **API health:** [submitiv-backend.onrender.com/health](https://submitiv-backend.onrender.com/health)
@@ -162,8 +162,12 @@ flowchart LR
   configured server-side only). Premium side navigation on desktop and a
   side drawer on mobile (no bottom nav); every item is its own page:
   Overview, Analytics, Users, Activity, Health, Errors, Security, Usage,
-  System, Notes and Access. Users shows real total/new counts and a
-  searchable recent-users list with workspace counts — never passwords. Health cards (frontend, backend, database),
+  System, Notes, Access and Settings. Users shows real total/new counts and a
+  searchable recent-users list with workspace counts — never passwords.
+  Settings is owner-only control: maintenance mode (immediate or scheduled
+  window, custom message, premium public maintenance page, owner login
+  bypass), Quizy/AI/submissions feature toggles and an announcement banner,
+  all backend-enforced with an audit log; admin/support read only. Health cards (frontend, backend, database),
   today and all-time real counts, and a 7/30-day analytics chart of real
   submissions, quizzes created and errors by Nigeria calendar day. Last
   server/AI errors with resolve, failed logins and rate-limit blocks, AI
@@ -241,7 +245,7 @@ otherwise.
 | Settings with Glisse toggles | Built, merged; phone proof owed |
 | Quizy step flow, shuffle, server timer | Built, merged, database repaired live; real class-quiz proof owed |
 | Monitor dashboard with RBAC | Built, merged; migration apply + owner phone proof owed |
-| Automated tests | 217 passing (158 backend, 59 frontend), verified 2026-12-13 |
+| Automated tests | 226 passing (167 backend, 59 frontend), verified 2026-12-13 |
 | Live deployment | Frontend and API reachable (links above) |
 | Real lecturer pilot | Next gate — one lecturer, one assignment, measured |
 | Custom domain | Planned; Nigerian mobile-data proof without VPN required |

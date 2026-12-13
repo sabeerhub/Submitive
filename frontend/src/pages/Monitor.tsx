@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity, AlertTriangle, ArrowLeft, BarChart3, Coins, Database, Gauge,
-  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
+  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, Settings as SettingsIcon, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
 } from "lucide-react";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer,
@@ -79,6 +79,7 @@ const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; owne
   { id: "system", label: "System", icon: Gauge },
   { id: "notes", label: "Notes", icon: StickyNote },
   { id: "access", label: "Access", icon: KeyRound, ownerOnly: true },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 type SectionId = MonitorPageId;
 
@@ -93,6 +94,7 @@ const PAGE_HEADINGS: Record<Exclude<MonitorPageId, "overview">, { title: string;
   system: { title: "System.", help: "This backend process since its last restart." },
   notes: { title: "Notes.", help: "Shared notes for owner, admin and support." },
   access: { title: "Access.", help: "Who can open this dashboard, and what they can do." },
+  settings: { title: "Settings.", help: "Maintenance, feature toggles and announcement. Owner controls." },
 };
 
 const num = (v: number | null | undefined) =>
@@ -184,6 +186,27 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
       <p className="truncate text-2xl font-medium leading-8 tracking-tight text-ink-900 tabular-nums">{value}</p>
       <p className="mt-0.5 text-xs font-medium text-ink-600">{label}</p>
       {detail && <p className="mt-0.5 text-xs leading-4 text-ink-400">{detail}</p>}
+    </div>
+  );
+}
+
+function Toggle({ label, help, checked, disabled, onChange }: {
+  label: string; help: string; checked: boolean; disabled?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-[56px] items-center gap-4 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-ink-900">{label}</p>
+        <p className="mt-0.5 text-xs leading-4 text-ink-400">{help}</p>
+      </div>
+      <button
+        type="button" role="switch" aria-checked={checked} aria-label={label}
+        disabled={disabled} onClick={() => onChange(!checked)}
+        className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-primary-600" : "bg-stone-200"}`}
+      >
+        <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? "left-[24px]" : "left-1"}`} />
+      </button>
     </div>
   );
 }
@@ -312,6 +335,19 @@ export default function Monitor() {
   const [usersData, setUsersData] = useState<{ total: number | null; new_today: number | null; new_7d: number | null; users: Array<{ email: string; full_name: string | null; created_at: string; workspaces: number | null }> | null } | null>(null);
   const [userQuery, setUserQuery] = useState("");
   const [usersLoading, setUsersLoading] = useState(false);
+  type SysSettings = {
+    maintenance_enabled: boolean; maintenance_message: string;
+    maintenance_starts_at: string | null; maintenance_ends_at: string | null;
+    quizy_enabled: boolean; ai_enabled: boolean; submissions_enabled: boolean;
+    announcement_enabled: boolean; announcement_text: string;
+    updated_by: string | null; updated_at: string | null;
+  };
+  const [sys, setSys] = useState<SysSettings | null>(null);
+  const [sysAvailable, setSysAvailable] = useState(true);
+  const [sysActive, setSysActive] = useState(false);
+  const [audit, setAudit] = useState<Array<{ actor_email: string; action: string; created_at: string }> | null>(null);
+  const [sysSaving, setSysSaving] = useState(false);
+  const [confirmDown, setConfirmDown] = useState(false);
 
   const loadSeries = useCallback(async (days: Period) => {
     setSeriesLoading(true);
@@ -372,6 +408,36 @@ export default function Monitor() {
     }
   }, []);
   useEffect(() => { if (page === "users") void loadUsers(""); }, [page, loadUsers, data?.generated_at]);
+  const loadSettings = useCallback(async () => {
+    try {
+      const r = await api.get<{ settings: SysSettings; available: boolean; maintenance_active: boolean; audit: typeof audit }>("/monitor/settings");
+      setSys(r.settings); setSysAvailable(r.available); setSysActive(r.maintenance_active); setAudit(r.audit);
+    } catch { setSys(null); setSysAvailable(false); }
+  }, []);
+  useEffect(() => { if (page === "settings") void loadSettings(); }, [page, loadSettings]);
+  const saveSettings = async () => {
+    if (!sys) return;
+    if (sys.maintenance_enabled && !sysActive && !confirmDown) { setConfirmDown(true); return; }
+    setSysSaving(true);
+    try {
+      const r = await api.put<{ settings: SysSettings; maintenance_active: boolean }>("/monitor/settings", {
+        maintenance_enabled: sys.maintenance_enabled,
+        maintenance_message: sys.maintenance_message,
+        maintenance_starts_at: sys.maintenance_starts_at,
+        maintenance_ends_at: sys.maintenance_ends_at,
+        quizy_enabled: sys.quizy_enabled,
+        ai_enabled: sys.ai_enabled,
+        submissions_enabled: sys.submissions_enabled,
+        announcement_enabled: sys.announcement_enabled,
+        announcement_text: sys.announcement_text,
+      });
+      setSys(r.settings); setSysActive(r.maintenance_active); setConfirmDown(false);
+      toast.show("Settings saved");
+      void loadSettings();
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "Settings could not save.");
+    } finally { setSysSaving(false); }
+  };
   const searchErrors = async () => {
     try { const r = await api.get<{errors: ErrorRow[] | null}>(`/monitor/errors?q=${encodeURIComponent(errQuery)}`); setErrResults(r.errors); }
     catch { setErrResults(null); }
@@ -1046,6 +1112,117 @@ export default function Monitor() {
                     </Card>
                   </AnimatedSection>
                 )}
+
+                {page === "settings" && (
+                <AnimatedSection id="settings">
+                  {!sys ? (
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <p className="text-sm text-ink-600">Settings unavailable right now.</p>
+                    </Card>
+                  ) : (
+                  <div className="space-y-5">
+                    {!sysAvailable && (
+                      <Card elevation="flat" className="rounded-panel p-5">
+                        <p className="text-sm font-medium text-ink-900">Database update needed</p>
+                        <p className="mt-1 text-sm text-ink-600">Apply the system settings migration, then refresh. Controls stay read-only until then.</p>
+                      </Card>
+                    )}
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={SettingsIcon} title="Maintenance mode"
+                        help={sysActive ? "System is DOWN for everyone except Monitor login." : "Take the public system down with a clear message."}
+                        action={<Badge tone={sysActive ? "danger" : "success"}>{sysActive ? "Down" : "Up"}</Badge>} />
+                      <div className="divide-y divide-stone-100">
+                        <Toggle label="Maintenance mode" help="Public pages show the maintenance page. You can still sign in and open Monitor."
+                          checked={sys.maintenance_enabled} disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(v) => { setSys({ ...sys, maintenance_enabled: v }); setConfirmDown(false); }} />
+                      </div>
+                      <div className="mt-4 space-y-4">
+                        <TextField label="Message people see" value={sys.maintenance_message}
+                          disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(e) => setSys({ ...sys, maintenance_message: e.target.value })} />
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <label className="block">
+                            <span className="mb-1.5 block text-sm font-medium text-ink-900">Starts (optional)</span>
+                            <input type="datetime-local" disabled={data.role !== "owner" || !sysAvailable}
+                              value={sys.maintenance_starts_at ? sys.maintenance_starts_at.slice(0, 16) : ""}
+                              onChange={(e) => setSys({ ...sys, maintenance_starts_at: e.target.value ? new Date(e.target.value).toISOString() : null })}
+                              className="min-h-[48px] w-full rounded-control border border-stone-200 bg-white px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:opacity-50" />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1.5 block text-sm font-medium text-ink-900">Ends (optional)</span>
+                            <input type="datetime-local" disabled={data.role !== "owner" || !sysAvailable}
+                              value={sys.maintenance_ends_at ? sys.maintenance_ends_at.slice(0, 16) : ""}
+                              onChange={(e) => setSys({ ...sys, maintenance_ends_at: e.target.value ? new Date(e.target.value).toISOString() : null })}
+                              className="min-h-[48px] w-full rounded-control border border-stone-200 bg-white px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600 disabled:opacity-50" />
+                          </label>
+                        </div>
+                        <p className="text-xs leading-5 text-ink-400">Leave the window empty for immediate down/up. With a window, maintenance turns itself on and off at those times.</p>
+                      </div>
+                    </Card>
+
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Gauge} title="Feature toggles" help="Pause one part without taking the whole system down." />
+                      <div className="divide-y divide-stone-100">
+                        <Toggle label="Quizy" help="Lecturer quizzes and student quiz pages."
+                          checked={sys.quizy_enabled} disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(v) => setSys({ ...sys, quizy_enabled: v })} />
+                        <Toggle label="AI generation" help="AI question generation. Manual questions still work."
+                          checked={sys.ai_enabled} disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(v) => setSys({ ...sys, ai_enabled: v })} />
+                        <Toggle label="Submissions" help="New public submissions. Tracking and review stay open."
+                          checked={sys.submissions_enabled} disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(v) => setSys({ ...sys, submissions_enabled: v })} />
+                      </div>
+                    </Card>
+
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Activity} title="Announcement banner" help="One quiet line at the top of public pages." />
+                      <div className="divide-y divide-stone-100">
+                        <Toggle label="Show announcement" help="Shown to everyone except inside Monitor."
+                          checked={sys.announcement_enabled} disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(v) => setSys({ ...sys, announcement_enabled: v })} />
+                      </div>
+                      <div className="mt-4">
+                        <TextField label="Announcement text" value={sys.announcement_text}
+                          disabled={data.role !== "owner" || !sysAvailable}
+                          onChange={(e) => setSys({ ...sys, announcement_text: e.target.value })}
+                          placeholder="e.g. Quizy is back. Thank you for waiting." />
+                      </div>
+                    </Card>
+
+                    {data.role === "owner" ? (
+                      <div className="space-y-3">
+                        {confirmDown && (
+                          <Card elevation="flat" className="rounded-panel border border-primary-200 bg-primary-50 p-5">
+                            <p className="text-sm font-medium text-ink-900">Take the system down?</p>
+                            <p className="mt-1 text-sm text-ink-600">Everyone except Monitor login will see the maintenance page. Tap Save again to confirm.</p>
+                          </Card>
+                        )}
+                        <Button className="w-full sm:w-auto" disabled={sysSaving || !sysAvailable} onClick={() => void saveSettings()}>
+                          {sysSaving ? "Saving…" : confirmDown ? "Confirm and save" : "Save settings"}
+                        </Button>
+                        {sys.updated_by && <p className="text-xs text-ink-400">Last changed by {sys.updated_by}{sys.updated_at ? ` · ${when(sys.updated_at)}` : ""}</p>}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-ink-600">Read only. Only the owner can change these controls.</p>
+                    )}
+
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={StickyNote} title="Audit log" help="Every owner change, newest first." />
+                      {audit === null ? <p className="py-2 text-sm text-ink-600">Audit unavailable. Apply the system settings migration.</p>
+                      : audit.length === 0 ? <p className="py-2 text-sm text-ink-600">No changes recorded yet.</p>
+                      : <div className="divide-y divide-stone-100">{audit.map((row, i) => (
+                          <div key={`${row.created_at}-${i}`} className="flex items-center gap-3 py-3">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-primary-600" aria-hidden="true" />
+                            <p className="min-w-0 flex-1 truncate text-sm text-ink-900">{row.action.replace(/_/g, " ")} · {row.actor_email}</p>
+                            <p className="shrink-0 text-xs text-ink-400">{when(row.created_at)}</p>
+                          </div>))}</div>}
+                    </Card>
+                  </div>
+                  )}
+                </AnimatedSection>
+                )}
+
                 {page === "access" && data.role !== "owner" && (
                   <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
                     <p className="font-medium text-ink-900">This page is not available</p>

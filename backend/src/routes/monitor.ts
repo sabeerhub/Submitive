@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requestMetrics } from "../services/errorEvents.js";
+import { getSystemSettings, invalidateSettingsCache, isMaintenanceActive, normalizeSettings } from "../services/systemSettings.js";
 import {
   bucketMonitorSeries,
   changePercent,
@@ -504,6 +505,44 @@ monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler
     total,new_today:newToday,new_7d:new7d,
     users:rows.map(r=>({email:r.email,full_name:r.full_name,created_at:r.created_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
   });
+}));
+
+
+// System settings: every role can view; only the owner can change
+// maintenance, feature toggles or the announcement. Every change is audited.
+monitorRouter.get("/settings", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+  const {settings,available}=await getSystemSettings();
+  const {data:audit,error:auditError}=await supabase.from("monitor_audit")
+    .select("actor_email,action,detail,created_at").order("created_at",{ascending:false}).limit(20);
+  res.json({settings,available,maintenance_active:isMaintenanceActive(settings),audit:auditError?null:(audit??[])});
+}));
+const settingsBody=z.object({
+  maintenance_enabled:z.boolean(),
+  maintenance_message:z.string().trim().min(1).max(300),
+  maintenance_starts_at:z.string().datetime().nullable(),
+  maintenance_ends_at:z.string().datetime().nullable(),
+  quizy_enabled:z.boolean(),
+  ai_enabled:z.boolean(),
+  submissions_enabled:z.boolean(),
+  announcement_enabled:z.boolean(),
+  announcement_text:z.string().trim().max(200),
+}).refine(v=>!v.maintenance_starts_at||!v.maintenance_ends_at||Date.parse(v.maintenance_ends_at)>Date.parse(v.maintenance_starts_at),
+  {message:"Maintenance end must be after its start."});
+monitorRouter.put("/settings", requireAuth, requireMonitor("owner"), asyncHandler(async (req,res)=>{
+  const body=settingsBody.parse(req.body??{});
+  const actor=req.owner!.email.toLowerCase();
+  const {data,error}=await supabase.from("system_settings")
+    .upsert({id:1,...body,updated_by:actor,updated_at:new Date().toISOString()})
+    .select("*").single();
+  if(error) throw new AppError("Settings are not available yet. Apply the system settings database update.",503);
+  invalidateSettingsCache();
+  const settings=normalizeSettings(data as Record<string,unknown>);
+  await supabase.from("monitor_audit").insert({
+    actor_email:actor,
+    action:"settings_update",
+    detail:{maintenance_enabled:body.maintenance_enabled,quizy_enabled:body.quizy_enabled,ai_enabled:body.ai_enabled,submissions_enabled:body.submissions_enabled,announcement_enabled:body.announcement_enabled,maintenance_starts_at:body.maintenance_starts_at,maintenance_ends_at:body.maintenance_ends_at},
+  });
+  res.json({settings,available:true,maintenance_active:isMaintenanceActive(settings)});
 }));
 
 export { isMonitorRole };

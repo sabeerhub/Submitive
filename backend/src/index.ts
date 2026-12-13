@@ -12,6 +12,7 @@ import { cronRouter } from "./routes/cron.js";
 import { quizRouter } from "./routes/quiz.js";
 import { monitorRouter } from "./routes/monitor.js";
 import { noteRequest } from "./services/errorEvents.js";
+import { gateDecision, getSystemSettings, isMaintenanceActive } from "./services/systemSettings.js";
 
 const app = express();
 
@@ -46,6 +47,45 @@ app.use((req, res, next) => {
 });
 
 app.get("/health", (_req, res) => res.json({ status: "ok", timestamp: new Date().toISOString(), build: "two-step-flow-v1" }));
+
+// Public system status: maintenance, announcement and feature toggles.
+app.get("/api/system/status", async (_req, res) => {
+  const { settings } = await getSystemSettings();
+  res.json({
+    maintenance: {
+      active: isMaintenanceActive(settings),
+      message: settings.maintenance_message,
+      starts_at: settings.maintenance_starts_at,
+      ends_at: settings.maintenance_ends_at,
+    },
+    announcement: {
+      enabled: settings.announcement_enabled && settings.announcement_text.trim().length > 0,
+      text: settings.announcement_text,
+    },
+    features: {
+      quizy: settings.quizy_enabled,
+      ai: settings.ai_enabled,
+      submissions: settings.submissions_enabled,
+    },
+  });
+});
+
+// Maintenance + feature gate. Auth and Monitor always pass (owner bypass).
+app.use(async (req, res, next) => {
+  try {
+    const { settings } = await getSystemSettings();
+    const decision = gateDecision(settings, req.method, req.path);
+    if (decision.blocked) {
+      return res.status(decision.status).json({
+        error: decision.error,
+        ...(decision.maintenance ? { maintenance: true } : {}),
+      });
+    }
+    next();
+  } catch {
+    next();
+  }
+});
 
 app.use("/api/auth", authRouter);
 app.use("/api/workspaces", workspacesRouter);
