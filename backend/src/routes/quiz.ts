@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { quizAiLimiter, quizPublicLimiter, publicReadLimiter } from "../middleware/rateLimiter.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { recordEvent } from "../services/errorEvents.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
 import { getWorkspaceRole } from "../services/authorization.js";
 import { buildFormSlug } from "../services/slug.js";
@@ -126,8 +127,14 @@ quizRouter.post(
       })
       .parse(req.body ?? {});
     await assertCanManageQuiz(req.owner!.id, body.workspace_id);
-    const questions = await generateQuizQuestionsWithAi(body.lecture_text, body.count);
-    res.json({ questions, ai_configured: true });
+    try {
+      const questions = await generateQuizQuestionsWithAi(body.lecture_text, body.count);
+      recordEvent({ kind: "ai_generation", method: req.method, path: req.path, status: 200, message: `Generated ${questions.length} draft questions`, actorEmail: req.owner!.email, metadata: { count: questions.length } });
+      res.json({ questions, ai_configured: true });
+    } catch (err) {
+      recordEvent({ kind: "ai_failure", method: req.method, path: req.path, status: 502, message: err instanceof Error ? err.message : "AI generation failed", actorEmail: req.owner!.email });
+      throw err;
+    }
   })
 );
 

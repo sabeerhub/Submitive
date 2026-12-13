@@ -1,4 +1,13 @@
 import rateLimit from "express-rate-limit";
+import type { Request, Response } from "express";
+import { recordEvent } from "../services/errorEvents.js";
+
+function limited(message: string) {
+  return (req: Request, res: Response) => {
+    recordEvent({ kind: "rate_limit", method: req.method, path: req.path, status: 429, message, actorEmail: req.owner?.email ?? null });
+    res.status(429).json({ error: message });
+  };
+}
 
 /** General API rate limit — protects authenticated owner routes. */
 export const apiLimiter = rateLimit({
@@ -6,7 +15,7 @@ export const apiLimiter = rateLimit({
   max: Number(process.env.RATE_LIMIT_MAX ?? 600),
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many tries in a short time. Please wait a minute, then try again."),
 });
 
 /** Tighter limit on the public submission endpoint to deter form-spam/abuse,
@@ -16,7 +25,7 @@ export const submissionLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many submission tries in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many submission tries in a short time. Please wait a minute, then try again."),
 });
 
 /** Phase 3E-1 review action (PATCH /api/submissions/manage/:id/review).
@@ -28,7 +37,7 @@ export const reviewLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many review actions in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many review actions in a short time. Please wait a minute, then try again."),
 });
 
 /** Phase 3E-1 cron endpoints (deadline reminders + notification dispatch).
@@ -39,7 +48,7 @@ export const cronLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many cron calls. Please slow down." },
+  handler: limited("Too many cron calls. Please slow down."),
 });
 
 /** Public form page reads (GET /api/forms/:slug). Generous — a whole
@@ -50,7 +59,7 @@ export const publicReadLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many tries in a short time. Please wait a minute, then try again."),
 });
 
 /** Auth bootstrap/profile calls: 60 requests/min/IP, far above a real
@@ -60,7 +69,7 @@ export const authLimiter = rateLimit({
   max: 60,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many tries in a short time. Please wait a minute, then try again."),
 });
 
 /** Dedicated limit for the public receipt lookup (GET /api/submissions/:id/receipt).
@@ -73,7 +82,7 @@ export const receiptLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many receipt lookups in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many receipt lookups in a short time. Please wait a minute, then try again."),
 });
 
 /** Public tracking lookup (POST /api/submissions/track). Reference +
@@ -85,7 +94,7 @@ export const trackingLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many tracking attempts. Please wait a minute and try again." },
+  handler: limited("Too many tracking attempts. Please wait a minute and try again."),
 });
 
 /** Public quiz start/submit. A whole class behind one school NAT IP may
@@ -96,7 +105,7 @@ export const quizPublicLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
+  handler: limited("Too many tries in a short time. Please wait a minute, then try again."),
 });
 
 /** AI question generation — authenticated lecturers only, each call costs
@@ -106,5 +115,5 @@ export const quizAiLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many AI generation tries. Please wait a minute, then try again." },
+  handler: limited("Too many AI generation tries. Please wait a minute, then try again."),
 });

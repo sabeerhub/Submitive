@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { verifyFirebaseToken } from "../config/firebase.js";
 import { supabase } from "../config/supabase.js";
+import { recordEvent } from "../services/errorEvents.js";
 
 /**
  * Verifies the Firebase ID token only, without requiring a matching `owners`
@@ -48,6 +49,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       .single();
 
     if (error || !owner) {
+      recordEvent({ kind: "auth_failure", method: req.method, path: req.path, status: 403, message: "Signed in but no account record yet", actorEmail: decoded.email ?? null });
       // First-time login: Firebase verified identity, but no owners row yet.
       // Provisioning happens in a dedicated /auth/bootstrap route, not here,
       // so this middleware stays read-only and side-effect free.
@@ -59,6 +61,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     req.owner = { id: owner.id, firebaseUid: owner.firebase_uid, email: owner.email };
     next();
   } catch (err) {
+    recordEvent({ kind: "auth_failure", method: req.method, path: req.path, status: 401, message: "Invalid or expired login token" });
     return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
   }
 }

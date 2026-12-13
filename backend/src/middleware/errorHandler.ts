@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
+import { recordEvent } from "../services/errorEvents.js";
 
 export class AppError extends Error {
   statusCode: number;
@@ -26,6 +27,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
       // column/constraint names and internal structure). Log the real
       // message server-side and return a generic one instead.
       console.error(`[server-error] ${req.method} ${req.path}:`, err.message);
+      recordEvent({ kind: "server_error", method: req.method, path: req.path, status: err.statusCode, message: err.message, actorEmail: req.owner?.email ?? null });
       return res.status(err.statusCode).json({ error: "Something went wrong. Please try again." });
     }
     return res.status(err.statusCode).json({ error: err.message });
@@ -33,5 +35,6 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
 
   // Unknown error — never leak internals to the client.
   console.error(`[unhandled] ${req.method} ${req.path}:`, err);
+  recordEvent({ kind: "server_error", method: req.method, path: req.path, status: 500, message: err instanceof Error ? err.message : String(err), actorEmail: req.owner?.email ?? null });
   return res.status(500).json({ error: "Something went wrong on our side. Please try again." });
 }

@@ -11,7 +11,7 @@ and the **server** — not the phone clock — enforces the deadline. With
 class quiz.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-188%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-198%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 **Live:** [submitive.vercel.app](https://submitive.vercel.app) · **API health:** [submitiv-backend.onrender.com/health](https://submitiv-backend.onrender.com/health)
@@ -153,6 +153,14 @@ flowchart LR
   Notification toggles are Glisse Liquid Glass switches in white and
   Submitiv Red, exact Apple geometry, and preferences are enforced at real
   send time
+- **Monitor dashboard** — separate `/monitor` route with backend RBAC
+  (Owner full control, Admin resolves errors, Support view only; founding
+  owner email always in). Health (frontend, backend, database), today and
+  all-time real counts, last server/AI errors with resolve, failed logins
+  and rate-limit blocks, AI generation and storage usage, deploy version,
+  uptime, error rate and response times. Server errors, auth failures,
+  rate limits and AI usage are captured to `error_events`; anything
+  unavailable says so instead of showing a fake zero
 - **Premium workspace switcher** — switch organisations in one tap, current
   workspace and role always clear
 - **Exports** — CSV/ZIP with spreadsheet formula-injection protection
@@ -222,7 +230,8 @@ otherwise.
 | Team roles and invites | Built, merged; live invite proof owed |
 | Settings with Glisse toggles | Built, merged; phone proof owed |
 | Quizy step flow, shuffle, server timer | Built, merged, database repaired live; real class-quiz proof owed |
-| Automated tests | 188 passing (132 backend, 56 frontend), verified 2026-12-13 |
+| Monitor dashboard with RBAC | Built, merged; migration apply + owner phone proof owed |
+| Automated tests | 198 passing (142 backend, 56 frontend), verified 2026-12-13 |
 | Live deployment | Frontend and API reachable (links above) |
 | Real lecturer pilot | Next gate — one lecturer, one assignment, measured |
 | Custom domain | Planned; Nigerian mobile-data proof without VPN required |
