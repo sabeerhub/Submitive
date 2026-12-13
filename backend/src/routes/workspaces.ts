@@ -7,6 +7,7 @@ import { AppError } from "../middleware/errorHandler.js";
 import { assertOwnerHasWorkspace, assertWorkspaceRole, getOwnerWorkspaceIds, getWorkspaceRole } from "../services/authorization.js";
 import { canChangeRole, canManageTeam, canRemoveMember, hashInviteToken, inviteState, newInviteToken, type WorkspaceRole } from "../services/team.js";
 import { sendWorkspaceInvite } from "../services/email.js";
+import { canDeleteWorkspace, canEditWorkspace, prefEnabled } from "../services/settings.js";
 import { bucketDaily, dashboardSubmission, isValidTimeZone, reviewBreakdown, topForms } from "../services/analytics.js";
 
 export const workspacesRouter = Router();
@@ -68,6 +69,48 @@ workspacesRouter.post(
     res.status(201).json({ workspace });
   })
 );
+
+const updateWorkspaceSchema = z.object({
+  name: z.string().trim().min(2, "Workspace name needs at least 2 characters.").max(80),
+  slug: z.string().trim().min(3).max(40).regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and hyphens only"),
+  brand_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Choose a valid colour."),
+  logo_url: z.string().trim().url("Enter a valid logo URL.").max(500).nullable().optional(),
+  description: z.string().trim().max(280).nullable().optional(),
+});
+
+/** PATCH /api/workspaces/:id — workspace settings, owner/admin only. */
+workspacesRouter.patch("/:id", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const role = await getWorkspaceRole(req.owner!.id, workspaceId);
+  if (!role) throw new AppError("Not found", 404);
+  if (!canEditWorkspace(role)) throw new AppError("Only workspace owners and admins can change workspace settings.", 403);
+  const body = updateWorkspaceSchema.parse(req.body);
+  const { data, error } = await supabase.from("workspaces")
+    .update({ name: body.name, slug: body.slug, brand_color: body.brand_color.toUpperCase(),
+      logo_url: body.logo_url || null, description: body.description || null,
+      updated_at: new Date().toISOString() })
+    .eq("id", workspaceId)
+    .select("id, name, slug, logo_url, brand_color, description, plan, storage_used_bytes, storage_limit_bytes, created_at")
+    .single();
+  if (error?.code === "23505") throw new AppError("That workspace URL is already taken. Try a different slug.", 409);
+  if (error) throw new AppError(error.message, 500);
+  res.json({ workspace: { ...data, role } });
+}));
+
+/** DELETE /api/workspaces/:id — owner only, typed slug confirmation. Cascades forms, Quizy, submissions. */
+workspacesRouter.delete("/:id", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const role = await getWorkspaceRole(req.owner!.id, workspaceId);
+  if (!role) throw new AppError("Not found", 404);
+  if (!canDeleteWorkspace(role)) throw new AppError("Only the workspace owner can delete this workspace. You can leave it instead.", 403);
+  const body = z.object({ confirm_slug: z.string().min(1) }).parse(req.body ?? {});
+  const { data: ws } = await supabase.from("workspaces").select("slug").eq("id", workspaceId).maybeSingle();
+  if (!ws) throw new AppError("Not found", 404);
+  if (body.confirm_slug.trim() !== ws.slug) throw new AppError("Type the workspace slug exactly to delete it.", 400);
+  const { error } = await supabase.from("workspaces").delete().eq("id", workspaceId);
+  if (error) throw new AppError(error.message, 500);
+  res.json({ success: true });
+}));
 
 /**
  * GET /api/workspaces/:id/analytics?days=30&tz=Africa/Lagos
@@ -187,7 +230,7 @@ async function inviteView(invite: any) {
 async function createInvite(req: any, workspaceId: string, emailRaw: string, role: "admin" | "member") {
   await assertWorkspaceRole(req.owner.id, workspaceId, ["owner", "admin"], MANAGE_MSG);
   const email = emailRaw.trim().toLowerCase();
-  const { data: existingOwner } = await supabase.from("owners").select("id").eq("email", email).maybeSingle();
+  const { data: existingOwner } = await supabase.from("owners").select("id, notification_prefs").eq("email", email).maybeSingle();
   if (existingOwner) {
     const existingRole = await getWorkspaceRole(existingOwner.id, workspaceId);
     if (existingRole) throw new AppError("That person is already a member of this workspace.", 409);
@@ -206,7 +249,9 @@ async function createInvite(req: any, workspaceId: string, emailRaw: string, rol
   const inviteUrl = `${process.env.FRONTEND_URL ?? ""}/invite/${token.raw}`;
   const { data: ws } = await supabase.from("workspaces").select("name").eq("id", workspaceId).maybeSingle();
   let emailSent = false;
+  const inviteEmailAllowed = !existingOwner || prefEnabled(existingOwner.notification_prefs, "team_invite_email");
   try {
+    if (!inviteEmailAllowed) throw new Error("invitee turned off team invite emails");
     emailSent = await sendWorkspaceInvite({
       to: email, workspaceName: ws?.name ?? "a workspace",
       inviterName: req.owner.full_name ?? req.owner.email, role, inviteUrl,

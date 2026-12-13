@@ -56,7 +56,7 @@ export const api = {
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   patch: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body), headers }),
-  delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  delete: <T>(path: string, body?: unknown) => request<T>(path, { method: "DELETE", body: body ? JSON.stringify(body) : undefined }),
   /** Downloads a binary response (CSV/ZIP export) and triggers a browser save. */
   download: async (path: string, filename: string) => {
     const res = await rawFetch(path, { headers: {} });

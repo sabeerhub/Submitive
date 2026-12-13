@@ -5,6 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { cronLimiter } from "../middleware/rateLimiter.js";
 import { sendDeadlineReminder, sendReviewOutcome } from "../services/email.js";
+import { prefEnabled } from "../services/settings.js";
 import {
   dispatchNotificationJobs,
   type NotificationJob,
@@ -50,7 +51,7 @@ cronRouter.post(
 
     const { data: forms, error } = await supabase
       .from("forms")
-      .select("id, title, closes_at, workspace:workspaces(name, owner:owners(email))")
+      .select("id, title, closes_at, workspace:workspaces(name, owner:owners(email, notification_prefs))")
       .eq("status", "live")
       .is("reminder_sent_at", null)
       .lte("closes_at", windowEnd.toISOString())
@@ -60,7 +61,7 @@ cronRouter.post(
     let sent = 0;
     for (const form of forms ?? []) {
       const ownerEmail = (form as any).workspace?.owner?.email;
-      if (ownerEmail) {
+      if (ownerEmail && prefEnabled((form as any).workspace?.owner?.notification_prefs, "deadline_email")) {
         try {
           await sendDeadlineReminder({ to: ownerEmail, formTitle: form.title, closesAt: form.closes_at });
           sent++;

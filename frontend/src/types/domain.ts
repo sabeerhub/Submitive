@@ -1,9 +1,16 @@
+export interface NotificationPrefs {
+  new_submission_email: boolean;
+  deadline_email: boolean;
+  team_invite_email: boolean;
+}
+
 export interface Owner {
   id: string;
   firebase_uid: string;
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  notification_prefs?: NotificationPrefs;
 }
 
 export interface Workspace {
@@ -12,6 +19,7 @@ export interface Workspace {
   slug: string;
   logo_url: string | null;
   brand_color: string;
+  description?: string | null;
   plan: "free" | "pro" | "enterprise";
   storage_used_bytes: number;
   storage_limit_bytes: number;

@@ -10,7 +10,7 @@ import ForgotPassword from "./pages/ForgotPassword.js";
 import Onboarding from "./pages/Onboarding.js";
 import WorkspaceList from "./pages/WorkspaceList.js";
 import Dashboard from "./pages/Dashboard.js";
-import { ComingSoon } from "./pages/ComingSoon.js";
+import Settings from "./pages/dashboard/Settings.js";
 import FormBuilder from "./pages/FormBuilder.js";
 import PublicSubmission from "./pages/PublicSubmission.js";
 import SubmissionReceipt from "./pages/SubmissionReceipt.js";
@@ -115,7 +115,7 @@ export default function App() {
       <Route path="/dashboard/quiz" element={<ProtectedRoute><Quiz /></ProtectedRoute>} />
       <Route path="/dashboard/templates" element={<Navigate to="/dashboard/quiz" replace />} />
       <Route path="/dashboard/team" element={<ProtectedRoute><Team /></ProtectedRoute>} />
-      <Route path="/dashboard/settings" element={<ProtectedRoute><ComingSoon title="Settings" /></ProtectedRoute>} />
+      <Route path="/dashboard/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
       <Route
         path="/dashboard/forms/:id/submissions/:submissionId"
         element={<ProtectedRoute><SubmissionDetail /></ProtectedRoute>}
