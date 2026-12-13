@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  bucketMonitorSeries,
   formatBytes,
+  lagosDateKey,
   lagosDayStart,
+  monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
 } from "../src/services/monitor.js";
@@ -63,6 +66,63 @@ describe("monitor helpers", () => {
     expect(sanitizeMessage("failed Bearer abc.def-123 end")).not.toContain("abc.def");
     expect(sanitizeMessage("api_key=sk-live-123 broken")).not.toContain("sk-live");
     expect(sanitizeMessage("x".repeat(900))).toHaveLength(500);
+  });
+});
+
+describe("monitor time series", () => {
+  const now = new Date("2026-12-13T12:34:00Z"); // 13:34 in Lagos
+
+  it("uses an inclusive 7 or 30 Lagos-day window", () => {
+    expect(monitorSeriesRange(7, now)).toEqual({
+      start: new Date("2026-12-06T23:00:00.000Z"),
+      end: new Date("2026-12-13T23:00:00.000Z"),
+    });
+    expect(monitorSeriesRange(30, now).start.toISOString()).toBe(
+      "2026-11-13T23:00:00.000Z"
+    );
+  });
+
+  it("buckets by Lagos calendar day, including after UTC midnight", () => {
+    expect(lagosDateKey("2026-12-12T23:30:00Z")).toBe("2026-12-13");
+    const series = bucketMonitorSeries(
+      7,
+      {
+        submissions: [
+          "2026-12-06T23:30:00Z", // 00:30 Lagos on 7 Dec
+          "2026-12-12T23:30:00Z", // 00:30 Lagos on 13 Dec
+          "2026-12-13T10:00:00Z",
+          null,
+          "not-a-date",
+        ],
+        quizzes: ["2026-12-13T11:00:00Z"],
+        errors: [],
+      },
+      now
+    );
+    expect(series).toHaveLength(7);
+    expect(series[0]).toEqual({
+      date: "2026-12-07",
+      submissions: 1,
+      quizzes: 0,
+      errors: 0,
+    });
+    expect(series[6]).toEqual({
+      date: "2026-12-13",
+      submissions: 2,
+      quizzes: 1,
+      errors: 0,
+    });
+  });
+
+  it("keeps unavailable sources null instead of inventing zeros", () => {
+    const series = bucketMonitorSeries(
+      7,
+      { submissions: [], quizzes: null, errors: null },
+      now
+    );
+    expect(series.every((point) => point.submissions === 0)).toBe(true);
+    expect(series.every((point) => point.quizzes === null)).toBe(true);
+    expect(series.every((point) => point.errors === null)).toBe(true);
   });
 });
 

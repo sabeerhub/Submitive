@@ -53,3 +53,73 @@ export function formatBytes(bytes: number | null): string | null {
   }
   return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${unit}`;
 }
+
+export type MonitorSeriesDays = 7 | 30;
+
+export interface MonitorSeriesPoint {
+  date: string;
+  submissions: number | null;
+  quizzes: number | null;
+  errors: number | null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Calendar-day key in Africa/Lagos for an instant. */
+export function lagosDateKey(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Inclusive Lagos-day window for Monitor charts: `start` is midnight at the
+ * beginning of the first day and `end` is midnight after the last day.
+ */
+export function monitorSeriesRange(days: MonitorSeriesDays, now: Date = new Date()) {
+  const today = lagosDayStart(now);
+  const start = new Date(today.getTime() - (days - 1) * DAY_MS);
+  const end = new Date(today.getTime() + DAY_MS);
+  return { start, end };
+}
+
+/**
+ * Bucket real timestamp rows into Lagos calendar days. A null input means
+ * that source is unavailable, so every point stays null instead of becoming
+ * a fake zero. Available sources are zero-filled for quiet days.
+ */
+export function bucketMonitorSeries(
+  days: MonitorSeriesDays,
+  rows: {
+    submissions: Array<string | null | undefined> | null;
+    quizzes: Array<string | null | undefined> | null;
+    errors: Array<string | null | undefined> | null;
+  },
+  now: Date = new Date()
+): MonitorSeriesPoint[] {
+  const { start } = monitorSeriesRange(days, now);
+  const points: MonitorSeriesPoint[] = Array.from({ length: days }, (_, index) => ({
+    date: lagosDateKey(new Date(start.getTime() + index * DAY_MS + 12 * 60 * 60 * 1000)),
+    submissions: rows.submissions === null ? null : 0,
+    quizzes: rows.quizzes === null ? null : 0,
+    errors: rows.errors === null ? null : 0,
+  }));
+  const byDate = new Map(points.map((point) => [point.date, point]));
+
+  const add = (
+    values: Array<string | null | undefined> | null,
+    key: "submissions" | "quizzes" | "errors"
+  ) => {
+    if (values === null) return;
+    for (const value of values) {
+      if (!value) continue;
+      const point = byDate.get(lagosDateKey(value));
+      if (point && point[key] !== null) point[key] += 1;
+    }
+  };
+
+  add(rows.submissions, "submissions");
+  add(rows.quizzes, "quizzes");
+  add(rows.errors, "errors");
+  return points;
+}
