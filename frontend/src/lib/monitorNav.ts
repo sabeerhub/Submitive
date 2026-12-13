@@ -3,6 +3,12 @@
 export const MONITOR_PAGES = [
   { id: "overview", label: "Overview" },
   { id: "users", label: "Users" },
+  { id: "workspaces", label: "Workspaces" },
+  { id: "submissions", label: "Submissions" },
+  { id: "quizzes", label: "Quizy" },
+  { id: "alerts", label: "Alerts" },
+  { id: "audit", label: "Audit" },
+  { id: "backup", label: "Backup" },
   { id: "health", label: "Health" },
   { id: "errors", label: "Errors" },
   { id: "security", label: "Security" },

@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity, AlertTriangle, ArrowLeft, BarChart3, Coins, Database, Gauge,
-  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, Settings as SettingsIcon, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X,
+  Download, Globe, HeartPulse, KeyRound, LayoutGrid, Menu, Settings as SettingsIcon, RefreshCw, Search, Server, ShieldCheck, StickyNote, Trash2, Users, X, Building2, Inbox, GraduationCap, Bell, ScrollText, Archive,
 } from "lucide-react";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer,
@@ -75,6 +75,12 @@ interface UserDetail { id: string; email: string; full_name: string | null; crea
 const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; ownerOnly?: boolean }> = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "users", label: "Users", icon: Users },
+  { id: "workspaces", label: "Workspaces", icon: Building2 },
+  { id: "submissions", label: "Submissions", icon: Inbox },
+  { id: "quizzes", label: "Quizy", icon: GraduationCap },
+  { id: "alerts", label: "Alerts", icon: Bell },
+  { id: "audit", label: "Audit", icon: ScrollText },
+  { id: "backup", label: "Backup", icon: Archive },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "errors", label: "Errors", icon: AlertTriangle },
   { id: "security", label: "Security", icon: ShieldCheck },
@@ -88,6 +94,12 @@ type SectionId = MonitorPageId;
 
 const PAGE_HEADINGS: Record<Exclude<MonitorPageId, "overview">, { title: string; help: string }> = {
   users: { title: "Users.", help: "Real accounts, newest first." },
+  workspaces: { title: "Workspaces.", help: "Every workspace in Submitiv, newest first." },
+  submissions: { title: "Submissions.", help: "Every submission across all workspaces." },
+  quizzes: { title: "Quizy.", help: "Every quiz, attempts and average score." },
+  alerts: { title: "Alerts.", help: "What needs attention right now." },
+  audit: { title: "Audit.", help: "Who changed what in this dashboard." },
+  backup: { title: "Backup.", help: "Record counts and owner-verified backup checks." },
   health: { title: "Health.", help: "Checked when this page loads or refreshes." },
   errors: { title: "Errors.", help: "Last server and AI failures, newest first." },
   security: { title: "Security.", help: "Failed logins and rate-limit blocks today." },
@@ -352,6 +364,10 @@ export default function Monitor() {
   const [audit, setAudit] = useState<Array<{ actor_email: string; action: string; created_at: string }> | null>(null);
   const [sysSaving, setSysSaving] = useState(false);
   const [confirmDown, setConfirmDown] = useState(false);
+  const [ownerData, setOwnerData] = useState<any>(null);
+  const [ownerQuery, setOwnerQuery] = useState("");
+  const [ownerLoading, setOwnerLoading] = useState(false);
+  const [backupNote, setBackupNote] = useState("");
 
   const loadSeries = useCallback(async (days: Period) => {
     setSeriesLoading(true);
@@ -454,6 +470,21 @@ export default function Monitor() {
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "Settings could not save.");
     } finally { setSysSaving(false); }
+  };
+  const ownerPages = ["workspaces","submissions","quizzes","alerts","audit","backup"];
+  const loadOwnerPage = useCallback(async (target: string, q = "") => {
+    if (!ownerPages.includes(target)) return;
+    setOwnerLoading(true);
+    try {
+      const r = await api.get<any>(`/monitor/${target}${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+      setOwnerData(r);
+    } catch { setOwnerData(null); }
+    finally { setOwnerLoading(false); }
+  }, []);
+  useEffect(() => { if (page && ownerPages.includes(page)) { setOwnerQuery(""); void loadOwnerPage(page); } }, [page, loadOwnerPage, data?.generated_at]);
+  const ownerAction = async (label: string, run: () => Promise<unknown>) => {
+    try { await run(); toast.show(label); if (page) void loadOwnerPage(page, ownerQuery.trim()); }
+    catch (e) { toast.show(e instanceof Error && e.message ? e.message : "That did not work. Try again."); }
   };
   const searchErrors = async () => {
     try { const r = await api.get<{errors: ErrorRow[] | null}>(`/monitor/errors?q=${encodeURIComponent(errQuery)}`); setErrResults(r.errors); }
@@ -1142,6 +1173,165 @@ export default function Monitor() {
                   </Card>
                 </AnimatedSection>
 )}
+
+                {["workspaces","submissions","quizzes","alerts","audit","backup"].includes(page) && (
+                <AnimatedSection id={page}>
+                  {ownerLoading && !ownerData ? <Skeleton className="h-64 rounded-panel" />
+                  : !ownerData ? <Card elevation="flat" className="rounded-panel p-5 sm:p-6"><p className="text-sm text-ink-600">Unavailable right now. Refresh, or apply the Monitor pages database update.</p></Card>
+                  : (<>
+                  {page !== "alerts" && page !== "backup" && (
+                    <div className="mb-4 flex flex-wrap gap-2">
+                      <input value={ownerQuery} onChange={(e) => setOwnerQuery(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") void loadOwnerPage(page, ownerQuery.trim()); }}
+                        placeholder={`Search ${page}`} aria-label={`Search ${page}`}
+                        className="min-h-[44px] min-w-0 flex-1 rounded-control border border-stone-200 bg-white px-3.5 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-primary-600" />
+                      <Button variant="outline" size="sm" onClick={() => void loadOwnerPage(page, ownerQuery.trim())}><Search size={15} aria-hidden="true" /> Search</Button>
+                      {page === "audit" && <Button variant="outline" size="sm" onClick={() => void api.download("/monitor/audit/export", "submitiv-audit.csv").catch(() => toast.show("Export could not finish."))}><Download size={15} aria-hidden="true" /> Export</Button>}
+                    </div>
+                  )}
+
+                  {page === "workspaces" && (<>
+                    <div className="mb-4 grid grid-cols-3 gap-3 sm:gap-4">
+                      {[["Total workspaces", num(ownerData.total)],["New today", num(ownerData.new_today)],["Storage", ownerData.storage_label ?? "Unavailable"]].map(([label,value]) => (
+                        <Card key={label} elevation="flat" className="rounded-panel p-4 sm:p-5"><Stat label={label} value={String(value)} /></Card>))}
+                    </div>
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Building2} title="All workspaces" help="Owner, members, forms, submissions and storage." />
+                      {ownerData.workspaces === null ? <p className="py-4 text-sm text-ink-600">Workspaces unavailable right now.</p>
+                      : ownerData.workspaces.length === 0 ? <p className="py-4 text-sm text-ink-600">No workspaces found.</p>
+                      : <div className="divide-y divide-stone-100">{ownerData.workspaces.map((w:any) => (
+                        <div key={w.id} className="flex flex-wrap items-center gap-3 py-3.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-medium text-ink-600">{String(w.name).slice(0,1).toUpperCase()}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-ink-900">{w.name} {w.archived && <Badge tone="danger">Archived</Badge>}</p>
+                            <p className="truncate text-xs text-ink-400">{w.owner_email ?? "Owner unavailable"} · {w.slug} · {w.plan}</p>
+                            <p className="text-xs text-ink-400">{num(w.members)} members · {num(w.forms)} forms · {num(w.submissions)} submissions · {w.storage_label} · {when(w.created_at)}</p>
+                          </div>
+                          {data.role === "owner" && <Button variant="outline" size="sm" onClick={() => void ownerAction(w.archived ? "Workspace restored." : "Workspace archived.", () => api.post(`/monitor/workspaces/${w.id}/${w.archived ? "restore" : "archive"}`, {}))}>{w.archived ? "Restore" : "Archive"}</Button>}
+                        </div>))}</div>}
+                    </Card>
+                  </>)}
+
+                  {page === "submissions" && (<>
+                    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+                      {[["Total",num(ownerData.total)],["Today",num(ownerData.new_today)],["Completed",num(ownerData.completed)],["Flagged",num(ownerData.flagged)]].map(([label,value]) => (
+                        <Card key={label} elevation="flat" className="rounded-panel p-4 sm:p-5"><Stat label={label} value={String(value)} /></Card>))}
+                    </div>
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Inbox} title="All submissions" help="Reference, submitter, form, workspace and review state." />
+                      {ownerData.submissions === null ? <p className="py-4 text-sm text-ink-600">Submissions unavailable right now.</p>
+                      : ownerData.submissions.length === 0 ? <p className="py-4 text-sm text-ink-600">No submissions found.</p>
+                      : <div className="divide-y divide-stone-100">{ownerData.submissions.map((r:any) => (
+                        <div key={r.id} className="flex flex-wrap items-center gap-3 py-3.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-ink-900">{r.reference_number} · {r.submitter_name ?? r.submitter_registration_number ?? "Submitter"}</p>
+                            <p className="truncate text-xs text-ink-400">{r.form_title ?? "Form unavailable"} · {r.workspace_name ?? "Workspace unavailable"}</p>
+                            <p className="text-xs capitalize text-ink-400">{String(r.review_status ?? r.status).replaceAll("_"," ")} · {when(r.submitted_at)}{r.score !== null && r.score !== undefined ? ` · ${r.score}/${r.max_score}` : ""}</p>
+                          </div>
+                          {data.role !== "support" && <Button variant="outline" size="sm" onClick={() => void ownerAction(r.status === "flagged" ? "Submission unflagged." : "Submission flagged.", () => api.post(`/monitor/submissions/${r.id}/${r.status === "flagged" ? "unflag" : "flag"}`, {}))}>{r.status === "flagged" ? "Unflag" : "Flag"}</Button>}
+                        </div>))}</div>}
+                    </Card>
+                  </>)}
+
+                  {page === "quizzes" && (<>
+                    <div className="mb-4 grid grid-cols-3 gap-3 sm:gap-4">
+                      {[["Total quizzes",num(ownerData.total)],["New today",num(ownerData.new_today)],["Attempts today",num(ownerData.attempts_today)]].map(([label,value]) => (
+                        <Card key={label} elevation="flat" className="rounded-panel p-4 sm:p-5"><Stat label={label} value={String(value)} /></Card>))}
+                    </div>
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={GraduationCap} title="All quizzes" help="Status, workspace, attempts and average score." />
+                      {ownerData.quizzes === null ? <p className="py-4 text-sm text-ink-600">Quizzes unavailable right now.</p>
+                      : ownerData.quizzes.length === 0 ? <p className="py-4 text-sm text-ink-600">No quizzes found.</p>
+                      : <div className="divide-y divide-stone-100">{ownerData.quizzes.map((r:any) => (
+                        <div key={r.id} className="flex flex-wrap items-center gap-3 py-3.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-ink-900">{r.title}</p>
+                            <p className="truncate text-xs text-ink-400">{[r.course_code,r.course_title,r.workspace_name].filter(Boolean).join(" · ") || "Workspace unavailable"}</p>
+                            <p className="text-xs capitalize text-ink-400">{r.status} · {num(r.attempts)} attempts · average {r.average_percent === null ? "Unavailable" : `${r.average_percent}%`} · {when(r.created_at)}</p>
+                          </div>
+                          {data.role !== "support" && r.status !== "draft" && <Button variant="outline" size="sm" onClick={() => void ownerAction(r.status === "closed" ? "Quiz reopened." : "Quiz closed.", () => api.post(`/monitor/quizzes/${r.id}/${r.status === "closed" ? "reopen" : "close"}`, {}))}>{r.status === "closed" ? "Reopen" : "Close"}</Button>}
+                        </div>))}</div>}
+                    </Card>
+                  </>)}
+
+                  {page === "alerts" && (
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Bell} title="Active alerts" help="Real counts checked when this page loads." />
+                      <div className="divide-y divide-stone-100">{(ownerData.alerts ?? []).map((a:any) => (
+                        <div key={a.title} className="flex items-start gap-3 py-3.5">
+                          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${a.level === "critical" ? "bg-primary-600" : a.level === "warning" ? "bg-ink-900" : "bg-success-500"}`} />
+                          <div><p className="text-sm font-medium text-ink-900">{a.title}</p><p className="mt-0.5 text-sm text-ink-600">{a.detail}</p></div>
+                        </div>))}</div>
+                      <div className="mt-5 grid grid-cols-3 gap-4 border-t border-stone-100 pt-5">
+                        <Stat label="Unresolved errors" value={num(ownerData.counts?.unresolved_errors)} />
+                        <Stat label="Failed logins today" value={num(ownerData.counts?.failed_logins_today)} />
+                        <Stat label="Rate limits today" value={num(ownerData.counts?.rate_limits_today)} />
+                      </div>
+                      {data.role === "owner" ? (
+                        <div className="mt-5 border-t border-stone-100 pt-5">
+                          <Toggle label="Alert email" help="Send alert email to the owner when checked." checked={!!ownerData.prefs?.alert_email_enabled}
+                            onChange={(v) => setOwnerData((prev:any) => ({...prev,prefs:{...prev.prefs,alert_email_enabled:v}}))} />
+                          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <TextField label="Error threshold" type="number" value={String(ownerData.prefs?.alert_error_threshold ?? 5)}
+                              onChange={(e) => setOwnerData((prev:any) => ({...prev,prefs:{...prev.prefs,alert_error_threshold:Number(e.target.value)}}))} />
+                            <TextField label="Failed login threshold" type="number" value={String(ownerData.prefs?.alert_failed_login_threshold ?? 10)}
+                              onChange={(e) => setOwnerData((prev:any) => ({...prev,prefs:{...prev.prefs,alert_failed_login_threshold:Number(e.target.value)}}))} />
+                          </div>
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            <Button size="sm" onClick={() => void ownerAction("Alert settings saved.", () => api.put("/monitor/alerts", ownerData.prefs))}>Save alerts</Button>
+                            <Button variant="outline" size="sm" onClick={() => void ownerAction("Alert email sent.", () => api.post("/monitor/alerts/test", {}))}>Send test email</Button>
+                          </div>
+                          {!ownerData.available && <p className="mt-3 text-xs text-ink-400">Database update needed before alert settings can save.</p>}
+                        </div>
+                      ) : <p className="mt-5 text-sm text-ink-600">Only the owner can change alert settings.</p>}
+                    </Card>
+                  )}
+
+                  {page === "audit" && (
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={ScrollText} title="Audit log" help="Owner, admin and support actions in this dashboard." />
+                      {ownerData.audit === null ? <p className="py-4 text-sm text-ink-600">Audit unavailable. Apply the database update, then refresh.</p>
+                      : ownerData.audit.length === 0 ? <p className="py-4 text-sm text-ink-600">No audit records found.</p>
+                      : <div className="divide-y divide-stone-100">{ownerData.audit.map((r:any) => (
+                        <div key={r.id} className="py-3.5">
+                          <p className="text-sm font-medium capitalize text-ink-900">{String(r.action).replaceAll("_"," ")}</p>
+                          <p className="mt-0.5 truncate text-xs text-ink-400">{r.actor_email} · {when(r.created_at)}</p>
+                          {r.detail && Object.keys(r.detail).length > 0 && <p className="mt-1 break-words text-xs text-ink-600">{JSON.stringify(r.detail)}</p>}
+                        </div>))}</div>}
+                    </Card>
+                  )}
+
+                  {page === "backup" && (<>
+                    <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={Archive} title="Record counts" help="Live counts that a backup should contain." />
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+                        {Object.entries(ownerData.counts ?? {}).map(([label,value]) => (
+                          <Stat key={label} label={label.replaceAll("_"," ")} value={num(value as number | null)} />))}
+                      </div>
+                      <p className="mt-5 border-t border-stone-100 pt-4 text-xs leading-5 text-ink-400">{ownerData.note}</p>
+                    </Card>
+                    <Card elevation="flat" className="mt-4 rounded-panel p-5 sm:p-6">
+                      <SectionHeading icon={ShieldCheck} title="Backup checks" help="Only checks the owner recorded after verifying the provider." />
+                      {data.role === "owner" && (
+                        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                          <div className="flex-1"><TextField label="Check note" value={backupNote} onChange={(e) => setBackupNote(e.target.value)} placeholder="Example: Provider backup seen today" /></div>
+                          <Button className="whitespace-nowrap" onClick={() => void ownerAction("Backup check recorded.", async () => {
+                            await api.post("/monitor/backup/record", { status: "verified", note: backupNote.trim() }); setBackupNote("");
+                          })}>Record verified</Button>
+                        </div>
+                      )}
+                      {ownerData.records === null ? <p className="py-4 text-sm text-ink-600">Backup records unavailable. Apply the Monitor pages database update.</p>
+                      : ownerData.records.length === 0 ? <p className="py-4 text-sm text-ink-600">No backup check recorded yet. This does not prove a backup exists.</p>
+                      : <div className="divide-y divide-stone-100">{ownerData.records.map((r:any) => (
+                        <div key={r.id} className="py-3.5">
+                          <p className="text-sm font-medium capitalize text-ink-900">{r.status}{r.note ? ` · ${r.note}` : ""}</p>
+                          <p className="mt-0.5 text-xs text-ink-400">{r.recorded_by} · {when(r.created_at)}</p>
+                        </div>))}</div>}
+                    </Card>
+                  </>)}
+                  </>)}
+                </AnimatedSection>
+                )}
 
                 {page === "notes" && (
 <AnimatedSection id="notes">
