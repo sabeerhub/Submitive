@@ -12,7 +12,7 @@ export function Table({ className, children, ...props }: HTMLAttributes<HTMLTabl
 }
 
 export function THead({ children }: { children: React.ReactNode }) {
-  return <thead><tr className="text-left text-2xs text-ink-400 uppercase tracking-wider border-b border-slate-100">{children}</tr></thead>;
+  return <thead><tr className="text-left text-2xs text-ink-400 uppercase tracking-wider border-b border-stone-100">{children}</tr></thead>;
 }
 
 export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
@@ -20,12 +20,12 @@ export function Th({ className, children, ...props }: ThHTMLAttributes<HTMLTable
 }
 
 export function TBody({ children }: { children: React.ReactNode }) {
-  return <tbody className="divide-y divide-slate-100">{children}</tbody>;
+  return <tbody className="divide-y divide-stone-100">{children}</tbody>;
 }
 
 export function Tr({ className, children, ...props }: HTMLAttributes<HTMLTableRowElement>) {
   return (
-    <tr className={clsx("transition-colors duration-fast ease-signature hover:bg-slate-50/80", className)} {...props}>
+    <tr className={clsx("transition-colors duration-fast ease-signature hover:bg-stone-50/80", className)} {...props}>
       {children}
     </tr>
   );

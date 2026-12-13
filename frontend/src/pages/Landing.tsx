@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/Button.js";
 import { Card } from "../components/ui/Card.js";
-import { Logomark } from "../components/ui/Logomark.js";
+import { Wordmark } from "../components/ui/Wordmark.js";
 
 const NAV_LINKS = [
   { href: "#features", label: "Features" },
@@ -69,10 +69,7 @@ export default function Landing() {
     <div className="min-h-screen bg-paper overflow-x-hidden">
       <header className="relative">
         <div className="flex items-center justify-between px-5 sm:px-8 py-5 max-w-7xl mx-auto">
-          <div className="flex items-center gap-2.5 font-semibold text-[15px]">
-            <Logomark size={26} />
-            Submitiv
-          </div>
+          <Wordmark className="text-xl" />
           <nav className="hidden md:flex items-center gap-8 text-sm text-ink-600">
             {NAV_LINKS.map((link) => (
               <a key={link.href} href={link.href} className="hover:text-ink-900 transition-colors">
@@ -81,6 +78,7 @@ export default function Landing() {
             ))}
           </nav>
           <div className="hidden md:flex items-center gap-3">
+            <Link to="/track"><Button variant="ghost" size="sm">Track submission</Button></Link>
             <Link to="/login"><Button variant="ghost" size="sm">Login</Button></Link>
             <Link to="/register"><Button size="sm">Get Started Free</Button></Link>
           </div>
@@ -88,7 +86,7 @@ export default function Landing() {
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
-            className="md:hidden text-ink-700"
+            className="md:hidden text-ink-700 min-w-[44px] flex items-center justify-center"
           >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -97,7 +95,7 @@ export default function Landing() {
         <AnimatePresence>
           {menuOpen && (
             <motion.div
-              initial={{ opacity: 0 }}
+              initial={{ opacity: 1 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
@@ -112,14 +110,11 @@ export default function Landing() {
               />
 
               <div className="relative flex items-center justify-between px-5 py-5">
-                <div className="flex items-center gap-2.5 font-semibold text-white text-[15px]">
-                  <Logomark size={26} bare />
-                  Submitiv
-                </div>
+                <Wordmark dark className="text-xl" />
                 <button
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close menu"
-                  className="text-white/70 hover:text-white transition-colors"
+                  className="text-white/70 hover:text-white transition-colors min-w-[44px] flex items-center justify-center"
                 >
                   <X size={24} />
                 </button>
@@ -131,7 +126,7 @@ export default function Landing() {
                     key={link.href}
                     href={link.href}
                     onClick={() => setMenuOpen(false)}
-                    initial={{ opacity: 0, y: 12 }}
+                    initial={{ opacity: 1, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.35, delay: 0.1 + i * 0.06, ease: [0.16, 1, 0.3, 1] }}
                     className="font-display text-4xl text-white py-3 border-b border-white/10 flex items-center justify-between group"
@@ -143,7 +138,7 @@ export default function Landing() {
               </nav>
 
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 1, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, delay: 0.32, ease: [0.16, 1, 0.3, 1] }}
                 className="relative px-8 pb-10 flex flex-col gap-3"
@@ -156,7 +151,7 @@ export default function Landing() {
                 <Link to="/register" onClick={() => setMenuOpen(false)}>
                   <Button className="w-full">Get Started Free</Button>
                 </Link>
-                <p className="text-center text-xs text-slate-500 mt-4">Create. Share. Collect. Close.</p>
+                <p className="text-center text-xs text-stone-500 mt-4">Create. Share. Collect. Close.</p>
               </motion.div>
             </motion.div>
           )}
@@ -176,17 +171,17 @@ export default function Landing() {
         />
 
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 1, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-ink-600 border border-slate-200 bg-white px-3 py-1.5 rounded-full">
-            <ShieldCheck size={13} className="text-primary-500" />
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-ink-600 border border-stone-200 bg-white px-3 py-1.5 rounded-full">
+            <ShieldCheck size={14} className="text-primary-500" />
             Simple. Secure. On time.
           </span>
           <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl leading-[1.08] mt-6 text-ink-900">
             The smartest way to
-            <br className="hidden sm:block" /> <span className="text-primary-500">collect submissions.</span>
+            <br className="hidden sm:block" /> <span className="text-primary-700">collect submissions.</span>
           </h1>
           <p className="text-ink-600 mt-5 text-base sm:text-lg max-w-md leading-relaxed">
             Create a submission in minutes, share your link, and let Submitiv handle the rest —
@@ -197,16 +192,16 @@ export default function Landing() {
             <a href="#how"><Button variant="outline" size="lg" className="w-full sm:w-auto">See How It Works</Button></a>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-8 sm:mt-9 text-sm text-ink-600">
-            {["No credit card required", "Free forever", "Deadline enforcement"].map((t) => (
+            {["No credit card required", "Free to start", "Deadline enforcement"].map((t) => (
               <span key={t} className="flex items-center gap-1.5">
-                <Check size={15} className="text-success-500 shrink-0" /> {t}
+                <Check size={16} className="text-success-500 shrink-0" /> {t}
               </span>
             ))}
           </div>
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 8 }}
+          initial={{ opacity: 1, scale: 0.96, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: 0.12 }}
         >
@@ -214,14 +209,14 @@ export default function Landing() {
             <div className="flex items-center justify-between">
               <p className="font-semibold text-ink-900">Assignment: Final Project</p>
               <span className="flex items-center gap-1.5 text-xs bg-success-50 text-success-600 px-2.5 py-1 rounded-full font-medium shrink-0">
-                <span className="h-1.5 w-1.5 rounded-full bg-success-500" /> Live
+                <span className="h-1.5 w-1.5 rounded-full bg-success-500" /> Example
               </span>
             </div>
-            <p className="text-xs text-ink-400 mt-1.5">Deadline May 25, 2026 · 11:59 PM (GMT+8)</p>
+            <p className="text-xs text-ink-400 mt-1.5">Deadline shown in your timezone · enforced by the server</p>
 
             <div className="flex gap-2 sm:gap-2.5 mt-5">
               {[["02", "Days"], ["14", "Hours"], ["28", "Minutes"], ["47", "Seconds"]].map(([val, label]) => (
-                <div key={label} className="bg-slate-50 rounded-control px-2 sm:px-3 py-2.5 text-center flex-1">
+                <div key={label} className="bg-stone-50 rounded-control px-2 sm:px-3 py-2.5 text-center flex-1">
                   <p className="text-base sm:text-lg font-bold text-ink-900 tabular-nums">{val}</p>
                   <p className="text-2xs text-ink-400 uppercase tracking-wide mt-0.5">{label}</p>
                 </div>
@@ -230,15 +225,15 @@ export default function Landing() {
 
             <div className="mt-5">
               <p className="text-xs text-ink-400 mb-1.5">Submission Link</p>
-              <div className="flex items-center justify-between bg-slate-50 rounded-control px-3 sm:px-3.5 py-2.5 text-sm gap-2">
-                <span className="text-primary-600 font-mono text-[12px] sm:text-[13px] truncate">submitiv.app/s/abc123</span>
+              <div className="flex items-center justify-between bg-stone-50 rounded-control px-3 sm:px-3.5 py-2.5 text-sm gap-2">
+                <span className="text-primary-700 font-mono text-xs sm:text-xs truncate">your-link-here</span>
                 <Copy size={14} className="text-ink-400 shrink-0" />
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 mt-5 text-2xs text-ink-400">
               <span className="h-1 w-1 rounded-full bg-ink-300 shrink-0" />
-              34 submissions received · timestamped automatically
+              Every submission timestamped · receipt issued automatically
             </div>
           </Card>
         </motion.div>
@@ -249,7 +244,7 @@ export default function Landing() {
       {/* ---------------------------------------------------------------- */}
       <section id="features" className="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-16">
         <div className="max-w-lg">
-          <span className="text-xs font-medium text-primary-600 uppercase tracking-wide">Features</span>
+          <span className="text-xs font-medium text-primary-700 uppercase tracking-wide">Features</span>
           <h2 className="font-display text-3xl sm:text-4xl text-ink-900 mt-3">Built for one job, done exceptionally well.</h2>
           <p className="text-ink-600 mt-3 text-base leading-relaxed">
             Submitiv isn't a learning management system. It focuses entirely on collecting,
@@ -261,13 +256,13 @@ export default function Landing() {
           {FEATURES.map(({ icon: Icon, title, description }, i) => (
             <motion.div
               key={title}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 1, y: 10 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ duration: 0.35, delay: i * 0.05, ease: [0.16, 1, 0.3, 1] }}
             >
               <Card className="h-full">
-                <div className="h-10 w-10 rounded-control bg-primary-50 text-primary-600 flex items-center justify-center mb-4">
+                <div className="h-10 w-10 rounded-control bg-primary-50 text-primary-700 flex items-center justify-center mb-4">
                   <Icon size={18} />
                 </div>
                 <h3 className="font-semibold text-ink-900">{title}</h3>
@@ -292,7 +287,7 @@ export default function Landing() {
             {STEPS.map((step, i) => (
               <motion.div
                 key={step.label}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 1, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-40px" }}
                 transition={{ duration: 0.35, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
@@ -300,7 +295,7 @@ export default function Landing() {
               >
                 <p className="font-mono text-primary-400 text-sm">0{i + 1}</p>
                 <h3 className="font-display text-xl text-white mt-2">{step.label}</h3>
-                <p className="text-slate-400 text-sm mt-1.5 leading-relaxed">{step.description}</p>
+                <p className="text-stone-400 text-sm mt-1.5 leading-relaxed">{step.description}</p>
               </motion.div>
             ))}
           </div>
@@ -312,16 +307,16 @@ export default function Landing() {
       {/* ---------------------------------------------------------------- */}
       <section id="pricing" className="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-16">
         <div className="max-w-lg mx-auto text-center">
-          <span className="text-xs font-medium text-primary-600 uppercase tracking-wide">Pricing</span>
-          <h2 className="font-display text-3xl sm:text-4xl text-ink-900 mt-3">Free. No catch.</h2>
-          <p className="text-ink-600 mt-3">Submitiv is free to use — no credit card, no trial period, no feature paywall.</p>
+          <span className="text-xs font-medium text-primary-700 uppercase tracking-wide">Pricing</span>
+          <h2 className="font-display text-3xl sm:text-4xl text-ink-900 mt-3">Free to start.</h2>
+          <p className="text-ink-600 mt-3">Start free — no credit card required. Paid plans come later, only when Submitiv earns them.</p>
         </div>
 
         <div className="max-w-md mx-auto mt-10">
           <Card elevation="md" className="flex flex-col text-center">
-            <p className="mt-1"><span className="text-4xl font-display text-ink-900">$0</span> <span className="text-ink-400 text-sm">/ forever</span></p>
+            <p className="mt-1"><span className="text-4xl font-display text-ink-900">$0</span> <span className="text-ink-600 text-sm">to start</span></p>
             <ul className="flex flex-col gap-2.5 mt-6 text-sm text-ink-600 text-left">
-              {["Unlimited submission forms", "5GB file storage", "CSV & ZIP export", "Deadline enforcement", "Email confirmations"].map((f) => (
+              {["Submission forms with shareable links", "Private file storage", "CSV & ZIP export", "Deadline enforcement", "Email confirmations"].map((f) => (
                 <li key={f} className="flex items-center gap-2"><Check size={14} className="text-success-500 shrink-0" /> {f}</li>
               ))}
             </ul>
@@ -347,12 +342,9 @@ export default function Landing() {
         </Card>
       </section>
 
-      <footer className="border-t border-slate-200 py-8">
+      <footer className="border-t border-stone-200 py-8">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-ink-400">
-          <div className="flex items-center gap-2 font-medium text-ink-700">
-            <Logomark size={20} />
-            Submitiv
-          </div>
+          <Wordmark className="text-lg" />
           <p>Create. Share. Collect. Close.</p>
         </div>
       </footer>

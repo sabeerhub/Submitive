@@ -21,7 +21,7 @@ export function DraggableFieldList({
 
   if (fields.length === 0) {
     return (
-      <div className="rounded-card border border-dashed border-slate-200 py-16 text-center text-sm text-ink-400">
+      <div className="rounded-card border border-dashed border-stone-200 py-16 text-center text-sm text-ink-400">
         Add fields from the left to start building your form.
       </div>
     );
@@ -53,15 +53,15 @@ export function DraggableFieldList({
             }}
             onClick={() => onSelect(field.clientId)}
             className={`group flex items-center gap-3 px-3.5 py-3 rounded-control border cursor-pointer transition-colors duration-fast ${
-              isSelected ? "border-primary-500 bg-primary-50/50" : "border-slate-200 bg-white hover:border-slate-300"
+              isSelected ? "border-primary-500 bg-primary-50/50" : "border-stone-200 bg-white hover:border-stone-300"
             } ${isDropTarget ? "border-t-2 border-t-primary-500" : ""}`}
           >
-            <GripVertical size={15} className="text-ink-400 shrink-0 cursor-grab active:cursor-grabbing" aria-hidden="true" />
-            <Icon size={16} className="text-primary-600 shrink-0" />
+            <GripVertical size={16} className="text-ink-400 shrink-0 cursor-grab active:cursor-grabbing" aria-hidden="true" />
+            <Icon size={16} className="text-primary-700 shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-ink-900 truncate">
                 {field.label}
-                {field.is_required && <Asterisk size={10} className="inline text-danger-500 ml-1" aria-label="required" />}
+                {field.is_required && <Asterisk size={14} className="inline text-danger-500 ml-1" aria-label="required" />}
               </p>
               <p className="text-xs text-ink-400">{meta.label}</p>
             </div>
@@ -105,7 +105,7 @@ export function DraggableFieldList({
               aria-label={`Remove ${field.label} field`}
               className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-ink-400 hover:text-danger-500 transition-opacity"
             >
-              <Trash2 size={15} />
+              <Trash2 size={16} />
             </button>
           </div>
         );

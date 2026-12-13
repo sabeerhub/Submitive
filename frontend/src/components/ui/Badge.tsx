@@ -3,9 +3,9 @@ import clsx from "clsx";
 type Tone = "neutral" | "success" | "danger" | "warning" | "info";
 
 const toneStyles: Record<Tone, string> = {
-  neutral: "bg-slate-100 text-ink-600",
+  neutral: "bg-stone-100 text-ink-600",
   success: "bg-success-50 text-success-600",
-  danger: "bg-danger-50 text-danger-600",
+  danger: "bg-ink-900 text-white",
   warning: "bg-warning-50 text-warning-600",
   info: "bg-primary-50 text-primary-700",
 };
@@ -44,4 +44,35 @@ const SUBMISSION_STATUS_LABEL: Record<string, string> = {
 /** Status badge for the two-phase submission flow — "submitted" means identity-only, not finished. */
 export function SubmissionStatusBadge({ status }: { status: string }) {
   return <Badge tone={SUBMISSION_STATUS_TONE[status] ?? "neutral"}>{SUBMISSION_STATUS_LABEL[status] ?? status}</Badge>;
+}
+
+const REVIEW_STATUS_TONE: Record<string, Tone> = {
+  pending: "info",
+  reviewed: "success",
+  needs_correction: "warning",
+  rejected: "danger",
+};
+const REVIEW_STATUS_LABEL: Record<string, string> = {
+  pending: "Pending review",
+  reviewed: "Reviewed",
+  needs_correction: "Needs correction",
+  rejected: "Rejected",
+};
+
+/**
+ * Phase 3E-1 review badge, distinct from the legacy submission status.
+ * Legacy rows (null, from before reviews existed) show a plain dash in
+ * lists; pass showLegacyLabel on the detail page for the full wording.
+ */
+export function ReviewStatusBadge({
+  status,
+  showLegacyLabel = false,
+}: {
+  status: string | null | undefined;
+  showLegacyLabel?: boolean;
+}) {
+  if (!status) {
+    return showLegacyLabel ? <Badge tone="neutral">Not reviewed yet</Badge> : <span className="text-ink-400">—</span>;
+  }
+  return <Badge tone={REVIEW_STATUS_TONE[status] ?? "neutral"}>{REVIEW_STATUS_LABEL[status] ?? status}</Badge>;
 }

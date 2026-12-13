@@ -1,28 +1,27 @@
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Compass } from "lucide-react";
+import { Search } from "lucide-react";
 import { Button } from "../components/ui/Button.js";
+import { StatePage } from "../components/StatePage.js";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-paper flex items-center justify-center px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="text-center max-w-sm"
-      >
-        <div className="mx-auto h-14 w-14 rounded-full bg-primary-50 text-primary-600 flex items-center justify-center mb-6">
-          <Compass size={24} />
-        </div>
-        <p className="font-display text-3xl text-ink-900">Off the record.</p>
-        <p className="text-ink-600 text-sm mt-3">
-          This page doesn't exist, or the link may have expired.
-        </p>
-        <Link to="/" className="inline-block mt-7">
-          <Button>Back to Submitiv</Button>
+    <StatePage
+      pose="lost"
+      title="This page does not exist"
+      description="The link may be old, or one letter may be wrong. Check the link, or start again from the home page."
+      action={
+        <Link to="/">
+          <Button size="lg">Go to Submitiv home</Button>
         </Link>
-      </motion.div>
-    </div>
+      }
+      secondaryAction={
+        <Link
+          to="/track"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-primary-700 hover:underline underline-offset-2"
+        >
+          <Search size={16} /> Track a submission instead
+        </Link>
+      }
+    />
   );
 }

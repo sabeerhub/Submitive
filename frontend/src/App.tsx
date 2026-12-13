@@ -1,4 +1,8 @@
-import { Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { WifiOff } from "lucide-react";
+import { useOnline } from "./hooks/useOnline.js";
+import { SESSION_EXPIRED_EVENT } from "./lib/api.js";
 import Landing from "./pages/Landing.js";
 import Login from "./pages/Login.js";
 import Register from "./pages/Register.js";
@@ -10,6 +14,8 @@ import { ComingSoon } from "./pages/ComingSoon.js";
 import FormBuilder from "./pages/FormBuilder.js";
 import PublicSubmission from "./pages/PublicSubmission.js";
 import SubmissionReceipt from "./pages/SubmissionReceipt.js";
+import TrackSubmission from "./pages/TrackSubmission.js";
+import TrackStatus from "./pages/TrackStatus.js";
 import FormsList from "./pages/dashboard/FormsList.js";
 import Team from "./pages/dashboard/Team.js";
 import Templates from "./pages/dashboard/Templates.js";
@@ -18,8 +24,36 @@ import SubmissionDetail from "./pages/dashboard/SubmissionDetail.js";
 import NotFound from "./pages/NotFound.js";
 import { ProtectedRoute } from "./components/ProtectedRoute.js";
 
+const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding"];
+
 export default function App() {
+  const online = useOnline();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Session expired mid-work: send the person to login and bring them
+  // straight back to the page they were on after signing in again.
+  useEffect(() => {
+    const onExpired = () => {
+      if (PROTECTED_PREFIXES.some((prefix) => location.pathname.startsWith(prefix))) {
+        navigate("/login", { replace: true, state: { from: location, reason: "session-expired" } });
+      }
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [location, navigate]);
+
   return (
+    <>
+      {!online && (
+        <div
+          role="alert"
+          className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-ink-900 px-4 py-2.5 text-center text-sm font-medium text-white"
+        >
+          <WifiOff size={16} aria-hidden="true" />
+          You are offline. What you entered is kept — reconnect, then try again.
+        </div>
+      )}
     <Routes>
       {/* Marketing + auth */}
       <Route path="/" element={<Landing />} />
@@ -30,6 +64,8 @@ export default function App() {
       {/* Public submission experience — no auth, ever */}
       <Route path="/s/:slug" element={<PublicSubmission />} />
       <Route path="/s/:slug/receipt/:submissionId" element={<SubmissionReceipt />} />
+      <Route path="/track" element={<TrackSubmission />} />
+      <Route path="/track/status" element={<TrackStatus />} />
 
       {/* Onboarding */}
       <Route
@@ -60,5 +96,6 @@ export default function App() {
 
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </>
   );
 }

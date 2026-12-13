@@ -73,7 +73,7 @@ export function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 4 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative w-full ${width} bg-white rounded-card shadow-lg border border-slate-100 p-6 focus:outline-none`}
+            className={`relative w-full ${width} bg-white rounded-card shadow-lg border border-stone-100 p-6 focus:outline-none`}
           >
             {title && (
               <div className="flex items-center justify-between mb-4">

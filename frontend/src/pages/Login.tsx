@@ -58,13 +58,18 @@ export default function Login() {
       <BrandPanel />
       <div className="flex items-center justify-center px-6 py-16 bg-white">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 1, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
           className="w-full max-w-sm"
         >
           <h1 className="text-2xl font-display text-ink-900">Welcome back</h1>
           <p className="text-ink-600 text-sm mt-1.5">Log in to manage your submissions.</p>
+          {(location.state as { reason?: string } | null)?.reason === "session-expired" && (
+            <p role="alert" className="mt-4 rounded-control border border-stone-200 border-l-4 border-l-primary-600 px-4 py-3 text-sm text-ink-900">
+              Your session expired, so we logged you out for safety. Log in again and we will take you back to where you were.
+            </p>
+          )}
 
           <Button
             type="button"
@@ -79,9 +84,9 @@ export default function Login() {
           </Button>
 
           <div className="flex items-center gap-3 my-6">
-            <div className="h-px bg-slate-200 flex-1" />
+            <div className="h-px bg-stone-200 flex-1" />
             <span className="text-xs text-ink-400">or</span>
-            <div className="h-px bg-slate-200 flex-1" />
+            <div className="h-px bg-stone-200 flex-1" />
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -94,12 +99,12 @@ export default function Login() {
                 error={errors.password?.message}
                 {...register("password")}
               />
-              <Link to="/forgot-password" className="text-xs text-primary-600 hover:underline mt-2 inline-block">
+              <Link to="/forgot-password" className="text-xs text-primary-700 hover:underline mt-2 inline-block">
                 Forgot password?
               </Link>
             </div>
 
-            {serverError && <p className="text-sm text-danger-500">{serverError}</p>}
+            {serverError && <p role="alert" className="text-sm font-medium text-ink-900">{serverError}</p>}
 
             <Button type="submit" size="lg" disabled={isSubmitting} className="w-full mt-1">
               {isSubmitting ? "Logging in…" : "Log in"}
@@ -108,7 +113,7 @@ export default function Login() {
 
           <p className="text-sm text-ink-600 mt-7 text-center">
             New to Submitiv?{" "}
-            <Link to="/register" className="text-primary-600 font-medium hover:underline">
+            <Link to="/register" className="text-primary-700 font-medium hover:underline">
               Create an account
             </Link>
           </p>

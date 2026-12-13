@@ -7,6 +7,7 @@ import { TextField } from "../../components/ui/TextField.js";
 import { Badge } from "../../components/ui/Badge.js";
 import { SkeletonRows } from "../../components/ui/Skeleton.js";
 import { EmptyState } from "../../components/EmptyState.js";
+import { ErrorState } from "../../components/ui/ErrorState.js";
 import { useAuth } from "../../contexts/AuthContext.js";
 import { useToast } from "../../contexts/ToastContext.js";
 import { api } from "../../lib/api.js";
@@ -20,10 +21,15 @@ export default function Team() {
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const load = () => {
     if (!activeWorkspace) return;
-    api.get<{ members: WorkspaceMember[] }>(`/workspaces/${activeWorkspace.id}/members`).then((res) => setMembers(res.members));
+    setLoadError(false);
+    api
+      .get<{ members: WorkspaceMember[] }>(`/workspaces/${activeWorkspace.id}/members`)
+      .then((res) => setMembers(res.members))
+      .catch(() => setLoadError(true));
   };
 
   useEffect(load, [activeWorkspace]);
@@ -90,12 +96,18 @@ export default function Team() {
 
         <Card>
           <h2 className="font-semibold text-ink-900 mb-4">Members</h2>
-          {members === null ? (
+          {loadError ? (
+            <ErrorState
+              title="Members could not load"
+              description="Check your connection, then try again."
+              action={<Button onClick={load}>Try again</Button>}
+            />
+          ) : members === null ? (
             <SkeletonRows count={2} height="h-14" />
           ) : members.length === 0 ? (
             <EmptyState icon={<Users size={20} />} title="No members yet" description="Invite teammates to collaborate on this workspace." />
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-stone-100">
               {members.map((m) => (
                 <div key={m.id} className="flex items-center justify-between py-3.5">
                   <div className="flex items-center gap-3 min-w-0">
@@ -114,9 +126,9 @@ export default function Team() {
                         onClick={() => handleRemove(m.id)}
                         disabled={removingId === m.id}
                         aria-label={`Remove ${m.owner.full_name ?? m.owner.email}`}
-                        className="text-ink-400 hover:text-danger-500 transition-colors"
+                        className="text-ink-400 hover:text-danger-500 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </div>

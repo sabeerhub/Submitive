@@ -42,6 +42,27 @@ export async function createSignedDownloadUrl(path: string, expiresInSeconds = 3
   return data.signedUrl;
 }
 
+/**
+ * Returns the authoritative metadata for an object already in storage, or
+ * null if the object does not exist. Used by the file-registration endpoint
+ * (Phase 3E-0) so size/MIME are derived from storage itself, never from
+ * client-supplied claims.
+ */
+export async function getStoredFileMetadata(
+  path: string
+): Promise<{ size: number; mimeType: string | null } | null> {
+  const slash = path.lastIndexOf("/");
+  const folder = slash >= 0 ? path.slice(0, slash) : "";
+  const name = slash >= 0 ? path.slice(slash + 1) : path;
+  const { data, error } = await supabase.storage.from(STORAGE_BUCKET).list(folder, { search: name, limit: 100 });
+  if (error) throw error;
+  const obj = (data ?? []).find((o) => o.name === name);
+  if (!obj) return null;
+  const size = typeof obj.metadata?.size === "number" ? obj.metadata.size : null;
+  if (size === null) return null;
+  return { size, mimeType: typeof obj.metadata?.mimetype === "string" ? obj.metadata.mimetype : null };
+}
+
 export async function downloadFileBuffer(path: string) {
   const { data, error } = await supabase.storage.from(STORAGE_BUCKET).download(path);
   if (error) throw error;

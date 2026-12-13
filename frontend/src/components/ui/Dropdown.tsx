@@ -41,7 +41,7 @@ export function Dropdown({ trigger, children, align = "right" }: { trigger: Reac
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             role="menu"
             className={clsx(
-              "absolute z-30 mt-2 min-w-[180px] bg-white rounded-control border border-slate-100 shadow-md py-1.5",
+              "absolute z-30 mt-2 min-w-[180px] bg-white rounded-control border border-stone-100 shadow-md py-1.5",
               align === "right" ? "right-0" : "left-0"
             )}
             onClick={() => setOpen(false)}
@@ -61,7 +61,7 @@ export function MenuItem({ onSelect, children, danger }: MenuItemProps) {
       onClick={onSelect}
       className={clsx(
         "w-full text-left px-3.5 py-2 text-sm transition-colors duration-fast",
-        danger ? "text-danger-500 hover:bg-danger-50" : "text-ink-700 hover:bg-slate-50"
+        danger ? "text-danger-500 hover:bg-danger-50" : "text-ink-700 hover:bg-stone-50"
       )}
     >
       {children}

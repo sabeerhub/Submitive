@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useId } from "react";
 import type { InputHTMLAttributes } from "react";
 import clsx from "clsx";
 
@@ -9,7 +9,8 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const TextField = forwardRef<HTMLInputElement, FieldProps>(
   ({ label, error, className, id, ...props }, ref) => {
-    const fieldId = id ?? props.name;
+    const generatedId = useId();
+    const fieldId = id ?? props.name ?? generatedId;
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={fieldId} className="text-sm font-medium text-ink-900">
@@ -19,9 +20,9 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(
           ref={ref}
           id={fieldId}
           className={clsx(
-            "rounded-control border px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 bg-white",
+            "rounded-control border px-4 min-h-[48px] text-base text-ink-900 placeholder:text-ink-600 bg-white",
             "transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500",
-            error ? "border-danger-500" : "border-slate-200",
+            error ? "border-ink-900" : "border-stone-200",
             className
           )}
           aria-invalid={!!error}
@@ -29,8 +30,8 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(
           {...props}
         />
         {error && (
-          <p id={`${fieldId}-error`} className="text-xs text-danger-500">
-            {error}
+          <p id={`${fieldId}-error`} className="text-xs font-medium text-ink-900">
+            Error: {error}
           </p>
         )}
       </div>

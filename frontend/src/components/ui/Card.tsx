@@ -9,10 +9,10 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const elevationStyles: Record<Elevation, string> = {
-  flat: "shadow-none border border-slate-100",
-  sm: "shadow-sm border border-slate-100",
-  md: "shadow-md border border-slate-100",
-  lg: "shadow-lg border border-slate-100",
+  flat: "shadow-none border border-stone-100",
+  sm: "shadow-sm border border-stone-100",
+  md: "shadow-md border border-stone-100",
+  lg: "shadow-lg border border-stone-100",
 };
 
 export function Card({ elevation = "sm", interactive, className, children, ...props }: CardProps) {

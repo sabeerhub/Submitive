@@ -20,6 +20,11 @@ export interface Workspace {
 export interface FormSummary {
   id: string;
   title: string;
+  course_code?: string | null;
+  course_title?: string | null;
+  description?: string | null;
+  instructions?: string | null;
+  timezone?: string;
   slug: string;
   status: "draft" | "live" | "closed" | "archived";
   closes_at: string;
@@ -50,10 +55,15 @@ export interface FormField {
   position: number;
 }
 
+/** Lecturer's choice: how students identify + track (reference + this). */
+export type IdentityMode = "email" | "registration" | "email_or_registration";
+
 export interface FormDetail {
   id: string;
   workspace_id: string;
   title: string;
+  course_code?: string | null;
+  course_title?: string | null;
   description?: string | null;
   instructions?: string | null;
   slug: string;
@@ -65,17 +75,50 @@ export interface FormDetail {
   max_files: number;
   allowed_file_types: string[];
   duplicate_policy: "unlimited" | "one_per_email" | "one_per_matric" | "one_per_employee_id" | "one_per_phone";
+  identity_mode?: IdentityMode;
   confirmation_message?: string;
   form_fields: FormField[];
 }
+
+/** Phase 3E-1 review state. null = legacy submission from before reviews existed. */
+export type ReviewStatus = "pending" | "reviewed" | "needs_correction" | "rejected";
 
 export interface SubmissionSummary {
   id: string;
   reference_number: string;
   submitter_email: string | null;
+  submitter_registration_number?: string | null;
   submitter_name: string | null;
+  score?: number | null;
+  max_score?: number | null;
   status: "submitted" | "completed" | "flagged";
+  review_status: ReviewStatus | null;
+  reviewed_at: string | null;
   submitted_at: string;
+}
+
+export interface ReviewCounts {
+  pending: number;
+  reviewed: number;
+  needs_correction: number;
+  rejected: number;
+  legacy: number;
+  all: number;
+}
+
+export interface ReviewHistoryEntry {
+  id: string;
+  action: string;
+  actor_id: string | null;
+  metadata: {
+    submission_id?: string;
+    previous_review_status?: ReviewStatus | null;
+    new_review_status?: ReviewStatus;
+    feedback?: string | null;
+    score?: number | null;
+    max_score?: number | null;
+  } | null;
+  created_at: string;
 }
 
 export interface SubmissionFile {
@@ -92,13 +135,21 @@ export interface SubmissionDetail {
     id: string;
     reference_number: string;
     submitter_email: string | null;
+    submitter_registration_number?: string | null;
+    score?: number | null;
+    max_score?: number | null;
     status: string;
+    review_status: ReviewStatus | null;
+    review_feedback: string | null;
+    reviewed_by: string | null;
+    reviewed_at: string | null;
     submitted_at: string;
     ip_address: string | null;
     form: { id: string; title: string; form_fields: { id: string; label: string; field_type: FieldType; position: number }[] };
   };
   values: { field_id: string; value_text: string | null; value_json: unknown }[];
   files: SubmissionFile[];
+  review_history: ReviewHistoryEntry[];
 }
 
 export interface WorkspaceMember {

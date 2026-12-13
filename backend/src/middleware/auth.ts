@@ -12,14 +12,14 @@ export async function requireFirebaseAuth(req: Request, res: Response, next: Nex
   try {
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Missing or malformed Authorization header" });
+      return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
     }
     const idToken = header.slice("Bearer ".length);
     const decoded = await verifyFirebaseToken(idToken);
     req.firebaseUser = { uid: decoded.uid, email: decoded.email ?? "", name: decoded.name };
     next();
   } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
+    return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
   }
 }
 
@@ -35,7 +35,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Missing or malformed Authorization header" });
+      return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
     }
 
     const idToken = header.slice("Bearer ".length);
@@ -52,13 +52,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       // Provisioning happens in a dedicated /auth/bootstrap route, not here,
       // so this middleware stays read-only and side-effect free.
       return res.status(403).json({
-        error: "Account not provisioned. Call /api/auth/bootstrap first.",
+        error: "Your account is still being set up. Please try again in a moment.",
       });
     }
 
     req.owner = { id: owner.id, firebaseUid: owner.firebase_uid, email: owner.email };
     next();
   } catch (err) {
-    return res.status(401).json({ error: "Invalid or expired token" });
+    return res.status(401).json({ error: "Your session has expired. Log in again to continue." });
   }
 }

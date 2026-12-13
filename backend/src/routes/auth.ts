@@ -5,6 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getOwnerWorkspaceIds } from "../services/authorization.js";
+import { authLimiter } from "../middleware/rateLimiter.js";
 
 export const authRouter = Router();
 
@@ -21,6 +22,7 @@ const bootstrapSchema = z.object({
  */
 authRouter.post(
   "/bootstrap",
+  authLimiter,
   requireFirebaseAuth,
   asyncHandler(async (req, res) => {
     const body = bootstrapSchema.parse(req.body ?? {});
@@ -71,6 +73,7 @@ authRouter.post(
 /** GET /api/auth/me — current owner profile plus workspace memberships. */
 authRouter.get(
   "/me",
+  authLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
     const workspaceIds = await getOwnerWorkspaceIds(req.owner!.id);

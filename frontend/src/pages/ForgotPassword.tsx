@@ -14,6 +14,7 @@ type FormValues = z.infer<typeof schema>;
 
 export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -21,9 +22,22 @@ export default function ForgotPassword() {
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (values: FormValues) => {
+    setSendError(null);
     try {
       await requestPasswordReset(values.email);
-    } finally {
+      setSent(true);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (code.includes("network-request-failed") || code.includes("too-many-requests")) {
+        // Transport problems are safe to name — they reveal nothing
+        // about whether the account exists.
+        setSendError(
+          code.includes("too-many-requests")
+            ? "Too many tries in a short time. Please wait a few minutes, then try again."
+            : "You seem to be offline. Check your connection, then try again."
+        );
+        return;
+      }
       // Always show the same confirmation, regardless of whether the email
       // exists — avoids leaking which addresses have accounts.
       setSent(true);
@@ -42,9 +56,9 @@ export default function ForgotPassword() {
               </div>
               <h1 className="text-xl font-display text-ink-900">Check your inbox</h1>
               <p className="text-ink-600 text-sm mt-2">
-                If an account exists for that email, a reset link is on its way.
+                If an account exists for that email, a reset link is on its way. Check your spam folder too — it can take a few minutes.
               </p>
-              <Link to="/login" className="text-primary-600 font-medium text-sm hover:underline mt-6 inline-block">
+              <Link to="/login" className="text-primary-700 font-medium text-sm hover:underline mt-6 inline-block">
                 Back to login
               </Link>
             </div>
@@ -55,13 +69,18 @@ export default function ForgotPassword() {
 
               <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4 mt-7">
                 <TextField label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+                {sendError && (
+                  <p role="alert" className="text-sm font-medium text-ink-900">
+                    {sendError}
+                  </p>
+                )}
                 <Button type="submit" size="lg" disabled={isSubmitting} className="w-full mt-1">
                   {isSubmitting ? "Sending…" : "Send reset link"}
                 </Button>
               </form>
 
               <p className="text-sm text-ink-600 mt-7 text-center">
-                <Link to="/login" className="text-primary-600 font-medium hover:underline">
+                <Link to="/login" className="text-primary-700 font-medium hover:underline">
                   Back to login
                 </Link>
               </p>
