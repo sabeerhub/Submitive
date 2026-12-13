@@ -172,6 +172,29 @@ export function gradeAttempt(
   return { graded, score, totalMarks };
 }
 
+/**
+ * Postgres 42P10: an ON CONFLICT arbiter has no matching unique index.
+ * Live Quizy hit this on quiz_answers (attempt_id, question_id): the
+ * pre-existing live table never got the unique index because the
+ * generator migration only raised a notice when index creation failed,
+ * and the column-repair migration did not add it. The submit path uses
+ * this to fall back to insert-missing-only until the unique-index
+ * migration is applied live.
+ */
+export function isMissingOnConflictTarget(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === "42P10" || /no unique or exclusion constraint matching the ON CONFLICT/i.test(error.message ?? "");
+}
+
+/** Rows from `graded` whose question has no stored answer yet. */
+export function missingGradedAnswers<T extends { question_id: string }>(
+  graded: T[],
+  existingQuestionIds: Iterable<string>
+): T[] {
+  const existing = new Set(existingQuestionIds);
+  return graded.filter((g) => !existing.has(g.question_id));
+}
+
 /** Grace after the timer ends for a slow final tap / autosave to land. */
 export const ATTEMPT_GRACE_MS = 30_000;
 

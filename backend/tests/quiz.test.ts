@@ -11,6 +11,8 @@ import {
   quizClosedForRevision,
   answersToGradeAtSubmit,
   attemptTimeUp,
+  isMissingOnConflictTarget,
+  missingGradedAnswers,
   quizQuestionInputSchema,
   type StoredQuestion,
 } from "../src/services/quiz.js";
@@ -321,5 +323,30 @@ describe("quiz time-up auto-submit", () => {
     ]);
     expect(attemptTimeUp(expires, new Date("2026-12-13T01:05:00.000Z"))).toBe(true);
     expect(attemptTimeUp(expires, new Date("2026-12-13T01:00:20.000Z"))).toBe(false);
+  });
+});
+
+describe("quiz answer store ON CONFLICT fallback (live 42P10)", () => {
+  it("recognizes the missing unique-index arbiter error only", () => {
+    expect(isMissingOnConflictTarget({ code: "42P10", message: "there is no unique or exclusion constraint matching the ON CONFLICT specification" })).toBe(true);
+    expect(isMissingOnConflictTarget({ message: "there is no unique or exclusion constraint matching the ON CONFLICT specification" })).toBe(true);
+    expect(isMissingOnConflictTarget({ code: "23505", message: "duplicate key value violates unique constraint" })).toBe(false);
+    expect(isMissingOnConflictTarget(null)).toBe(false);
+    expect(isMissingOnConflictTarget(undefined)).toBe(false);
+  });
+  it("fallback inserts only answers not already stored", () => {
+    const graded = [
+      { question_id: "q1", selected_index: 1, is_correct: true, marks_awarded: 1 },
+      { question_id: "q2", selected_index: 0, is_correct: false, marks_awarded: 0 },
+    ];
+    expect(missingGradedAnswers(graded, [])).toEqual(graded);
+    expect(missingGradedAnswers(graded, ["q1"])).toEqual([graded[1]]);
+    expect(missingGradedAnswers(graded, ["q1", "q2"])).toEqual([]);
+  });
+  it("submit route falls back instead of failing the student", () => {
+    const route = readFileSync(new URL("../src/routes/quiz.ts", import.meta.url), "utf8");
+    expect(route).toContain('onConflict: "attempt_id,question_id"');
+    expect(route).toContain("isMissingOnConflictTarget(error)");
+    expect(route).toContain("missingGradedAnswers(rows");
   });
 });
