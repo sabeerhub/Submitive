@@ -69,9 +69,7 @@ interface RoleRow { email: string; role: Role; granted_by: string | null; create
 
 const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; ownerOnly?: boolean }> = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
-  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "users", label: "Users", icon: Users },
-  { id: "activity", label: "Activity", icon: Activity },
   { id: "health", label: "Health", icon: HeartPulse },
   { id: "errors", label: "Errors", icon: AlertTriangle },
   { id: "security", label: "Security", icon: ShieldCheck },
@@ -84,9 +82,7 @@ const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; owne
 type SectionId = MonitorPageId;
 
 const PAGE_HEADINGS: Record<Exclude<MonitorPageId, "overview">, { title: string; help: string }> = {
-  analytics: { title: "Analytics.", help: "Real daily counts, never drawn as fake zero." },
   users: { title: "Users.", help: "Real accounts, newest first." },
-  activity: { title: "Activity.", help: "Newest real events across Submitiv." },
   health: { title: "Health.", help: "Checked when this page loads or refreshes." },
   errors: { title: "Errors.", help: "Last server and AI failures, newest first." },
   security: { title: "Security.", help: "Failed logins and rate-limit blocks today." },
@@ -145,7 +141,7 @@ function HealthRing({ score }: { score: number }) {
 function AnimatedSection({
   id, children, className = "",
 }: {
-  id: SectionId; children: React.ReactNode; className?: string;
+  id: string; children: React.ReactNode; className?: string;
 }) {
   const reduceMotion = useReducedMotion();
   return (
@@ -783,9 +779,9 @@ export default function Monitor() {
               )
             )}
 
-            {data && page !== "overview" && (
-              <div>
-                {page === "analytics" && (
+            {data && (
+              <div className="mt-5 space-y-5">
+                {page === "overview" && (
 <AnimatedSection id="analytics">
                   <Card elevation="flat" className="overflow-hidden rounded-panel p-5 sm:p-6">
                     <SectionHeading
@@ -1026,7 +1022,7 @@ export default function Monitor() {
                 </AnimatedSection>
                 )}
 
-                {page === "activity" && (
+                {page === "overview" && (
 <AnimatedSection id="activity">
                   <Card elevation="flat" className="rounded-panel p-5 sm:p-6">
                     <SectionHeading icon={Activity} title="Live activity" help="Newest real events across Submitiv." />
