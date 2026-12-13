@@ -15,22 +15,29 @@ const SAMPLES = [
 ];
 
 describe("email design", () => {
-  it("quiet white, small wordmark, serif title, hairlines, no cartoon or boxes", () => {
+  it("receipt standard: 472px, Helvetica, one red accent, hairlines, no cartoon", () => {
     const html = email.emailWrapper("<p>Hello</p>");
     expect(html).toContain("background:#FFFFFF");
     expect(html).toContain("Submitiv");
     expect(html).toContain("#DC2626");
     expect(html).toContain("#1A0508");
     expect(html).toContain("never ask for your password");
+    expect(html).toContain("max-width:472px");
+    expect(html).toContain("Helvetica");
+    expect(html).not.toContain("Georgia");
     expect(html).not.toContain("<svg");
     expect(html).not.toContain("#F2F2F7");
     expect(html).not.toContain("#FFF5F5");
     expect(html).not.toContain("border-radius:18px");
   });
 
-  it("every template: serif title, at most one red button, no clutter colours", () => {
+  it("every template: Helvetica, no serif, at most one red button, precise rows", () => {
     for (const html of SAMPLES) {
-      expect(html).toContain("Georgia");
+      expect(html).toContain("Helvetica");
+      expect(html).not.toContain("Georgia");
+      expect(html).not.toContain("Times");
+      expect(html).toContain("max-width:472px");
+      expect(html).not.toContain("border-radius:999px");
       expect(html.match(/background:#DC2626/g)?.length ?? 0).toBeLessThanOrEqual(1);
       expect(html).not.toContain("<svg");
       expect(html).not.toContain("#0EA5E9");
