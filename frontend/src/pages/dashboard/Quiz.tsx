@@ -111,6 +111,8 @@ export default function Quiz() {
   const [busy, setBusy] = useState<string | null>(null);
   const [builderError, setBuilderError] = useState<string | null>(null);
   const [materialMode, setMaterialMode] = useState<"upload" | "paste">("upload");
+  // Sabeer's create flow: 1 material, 2 how many questions, 3 minutes/course, 4 review.
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [showPasteQuestions, setShowPasteQuestions] = useState(false);
 
   const load = () => {
@@ -137,6 +139,7 @@ export default function Quiz() {
       setStartWindow(10);
       setDuration(20);
       setQuestions([blankQuestion()]);
+      setStep(1);
       setView("builder");
       return;
     }
@@ -149,6 +152,7 @@ export default function Quiz() {
       setStartWindow(res.quiz.start_window_minutes);
       setDuration(res.quiz.duration_minutes);
       setQuestions(res.questions.length ? res.questions : [blankQuestion()]);
+      setStep(4);
       setView("builder");
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "Could not open that quiz.", "error");
@@ -171,12 +175,14 @@ export default function Quiz() {
 
   const saveDraft = async (): Promise<string | null> => {
     if (!activeWorkspace) return null;
-    if (!title.trim()) {
-      setBuilderError("Give the quiz a title first.");
-      return null;
-    }
+    const finalTitle =
+      title.trim() ||
+      (courseCode.trim() ? `${courseCode.trim()} quiz` : "") ||
+      courseTitle.trim() ||
+      "Class quiz";
+    if (!title.trim()) setTitle(finalTitle);
     const payload = {
-      title: title.trim(),
+      title: finalTitle,
       course_code: courseCode.trim() || null,
       course_title: courseTitle.trim() || null,
       start_window_minutes: startWindow,
@@ -236,6 +242,10 @@ export default function Quiz() {
 
   const handleGenerate = async () => {
     if (!activeWorkspace) return;
+    if (!Number.isInteger(aiCount) || aiCount < 1 || aiCount > 50) {
+      setBuilderError("Enter how many questions you want, from 1 to 50.");
+      return;
+    }
     setBusy("ai");
     setBuilderError(null);
     try {
@@ -245,7 +255,8 @@ export default function Quiz() {
         count: aiCount,
       });
       setQuestions((prev) => [...prev.filter((q) => q.question.trim()), ...res.questions]);
-      toast.show(`${res.questions.length} draft questions added — review every answer before publishing`);
+      toast.show(`${res.questions.length} questions created`);
+      setStep(3);
     } catch (err) {
       setBuilderError(err instanceof Error ? err.message : "AI generation failed.");
     } finally {
@@ -320,6 +331,40 @@ export default function Quiz() {
       toast.show(`${parsed.length} questions added — review every answer before publishing`);
     }
     setBuilderError(problems.length ? problems.join(" ") : null);
+  };
+
+
+  const goNextFromMaterial = () => {
+    setBuilderError(null);
+    if (lectureText.trim().length >= 200 || validQuestions.length > 0) {
+      setStep(2);
+      return;
+    }
+    setBuilderError("Add your lecture text or upload a file first. Quizy needs enough text to make questions.");
+  };
+
+  const handleCreate = async () => {
+    if (!Number.isInteger(duration) || duration < 1 || duration > 600) {
+      setBuilderError("Enter how many minutes students have to answer, from 1 to 600.");
+      return;
+    }
+    if (!Number.isInteger(startWindow) || startWindow < 1 || startWindow > 10080) {
+      setBuilderError("Start window must be from 1 minute to 7 days.");
+      return;
+    }
+    setBusy("create");
+    setBuilderError(null);
+    try {
+      if (await saveDraft()) {
+        toast.show("Quiz created as draft — review it, then publish");
+        load();
+        setStep(4);
+      }
+    } catch (err) {
+      setBuilderError(err instanceof Error ? err.message : "Could not create the quiz.");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const openResults = async (quiz: QuizSummary) => {
@@ -428,10 +473,26 @@ export default function Quiz() {
     return (
       <DashboardLayout title={editingId ? "Edit Quizy" : "New Quizy"} action={<span />}>
         {backLink}
+        <ol className="flex items-center gap-2 sm:gap-3 mb-6" aria-label="Quiz creation steps">
+          {["Material", "Questions", "Details", "Review"].map((label, i) => {
+            const n = (i + 1) as 1 | 2 | 3 | 4;
+            const done = n < step;
+            const current = n === step;
+            return (
+              <li key={label} className="flex items-center gap-2 sm:gap-3" aria-current={current ? "step" : undefined}>
+                <span className={`h-8 w-8 shrink-0 rounded-full flex items-center justify-center text-sm font-medium ${current || done ? "bg-primary-600 text-white" : "bg-stone-100 text-ink-400"}`}>
+                  {done ? <Check size={16} /> : n}
+                </span>
+                <span className={`text-sm ${current ? "font-medium text-ink-900" : "text-ink-400"} ${current ? "" : "hidden sm:inline"}`}>{label}</span>
+                {n < 4 && <span className="h-px w-4 sm:w-8 bg-stone-200" aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ol>
         <div className="flex flex-col gap-6">
-          {/* Step 1 — Material */}
+          {step === 1 && (
           <Card>
-            <h2 className="font-semibold text-ink-900 mb-4">1. Lecture material</h2>
+            <h2 className="font-medium text-ink-900 mb-4">Add your material</h2>
             <p className="text-sm text-ink-600">
               Upload your slides or paste the lecture text. Quizy drafts questions for your review.
               Nothing is published until you approve it.
@@ -551,15 +612,6 @@ export default function Quiz() {
               </div>
             )}
 
-            <div className="mt-5 flex flex-wrap items-end gap-4">
-              <div className="w-32">
-                <TextField label="Questions" type="number" min={1} max={50} value={aiCount}
-                  onChange={(e) => setAiCount(Number(e.target.value) || 10)} />
-              </div>
-              <Button variant="outline" onClick={handleGenerate} disabled={busy === "ai" || lectureText.trim().length < 200}>
-                {busy === "ai" ? "Generating…" : "Generate questions"}
-              </Button>
-            </div>
 
             <button
               type="button"
@@ -588,10 +640,38 @@ export default function Quiz() {
               </div>
             )}
           </Card>
+          )}
 
-          {/* Step 2 — Questions */}
+          {step === 2 && (
           <Card>
-            <h2 className="font-semibold text-ink-900 mb-4">2. Questions</h2>
+            <h2 className="font-medium text-ink-900 mb-4">How many questions do you want?</h2>
+            <p className="text-sm text-ink-600">
+              Quizy makes multiple choice and true or false questions from your material.
+              Every question is 1 mark, and every student gets them shuffled.
+            </p>
+            <div className="mt-5 w-40">
+              <TextField label="Number of questions" type="number" min={1} max={50} value={aiCount}
+                onChange={(e) => setAiCount(Number(e.target.value))} />
+            </div>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Button type="button" onClick={handleGenerate} disabled={busy !== null || lectureText.trim().length < 200}>
+                {busy === "ai" ? "Creating questions…" : "Generate questions"}
+              </Button>
+              {validQuestions.length > 0 && (
+                <Button type="button" variant="outline" onClick={() => { setBuilderError(null); setStep(3); }} disabled={busy !== null}>
+                  Use my {validQuestions.length} questions
+                </Button>
+              )}
+            </div>
+            {lectureText.trim().length < 200 && validQuestions.length === 0 && (
+              <p className="text-xs text-ink-400 mt-4">Go back and add more material first, then generate.</p>
+            )}
+          </Card>
+          )}
+
+          {step === 4 && (
+          <Card>
+            <h2 className="font-medium text-ink-900 mb-4">Review your questions</h2>
             <p className="text-sm text-ink-600">
               {validQuestions.length} ready. Check each question and tap the correct answer.
               Every question is 1 mark.
@@ -741,25 +821,24 @@ export default function Quiz() {
               </Button>
             </div>
           </Card>
+          )}
 
-          {/* Step 3 — Settings */}
+          {step === 3 && (
           <Card>
-            <h2 className="font-semibold text-ink-900 mb-4">3. Settings</h2>
+            <h2 className="font-medium text-ink-900 mb-4">Quiz details</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2">
-                <TextField label="Quiz title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Week 5 test — Processes" />
-              </div>
-              <TextField label="Course code (optional)" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} placeholder="CSC 308" />
-              <TextField label="Course title (optional)" value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Operating Systems" />
               <TextField
-                label="Students can start within (minutes)"
-                type="number" min={1} max={10080} value={startWindow}
-                onChange={(e) => setStartWindow(Number(e.target.value) || 10)}
-              />
-              <TextField
-                label="Time to answer (minutes)"
+                label="How many minutes to answer?"
                 type="number" min={1} max={600} value={duration}
-                onChange={(e) => setDuration(Number(e.target.value) || 20)}
+                onChange={(e) => setDuration(Number(e.target.value))}
+              />
+              <TextField label="Course title (optional)" value={courseTitle} onChange={(e) => setCourseTitle(e.target.value)} placeholder="Operating Systems" />
+              <TextField label="Course code (optional)" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} placeholder="CSC 308" />
+              <TextField label="Quiz title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="We name it for you if you leave this empty" />
+              <TextField
+                label="Students can start within, minutes (optional)"
+                type="number" min={1} max={10080} value={startWindow}
+                onChange={(e) => setStartWindow(Number(e.target.value))}
               />
             </div>
             <p className="text-xs text-ink-400 mt-4">
@@ -768,17 +847,36 @@ export default function Quiz() {
               keeps the time, so changing a phone clock does not help.
             </p>
           </Card>
+          )}
 
           {builderError && (
             <p role="alert" className="text-sm font-medium text-ink-900">{builderError}</p>
           )}
-          <div className="flex justify-end gap-3 pb-8">
-            <Button type="button" variant="outline" onClick={handleSave} disabled={busy !== null}>
-              {busy === "save" ? "Saving…" : "Save draft"}
+          <div className="flex justify-between gap-3 pb-8">
+            <Button type="button" variant="ghost" disabled={busy !== null || step === 1}
+              onClick={() => { setBuilderError(null); setStep((step - 1) as 1 | 2 | 3); }}>
+              Back
             </Button>
-            <Button type="button" onClick={handlePublish} disabled={busy !== null}>
-              {busy === "publish" ? "Publishing…" : "Publish quiz"}
-            </Button>
+            <div className="flex gap-3">
+              {step === 1 && (
+                <Button type="button" onClick={goNextFromMaterial} disabled={busy !== null}>Next</Button>
+              )}
+              {step === 3 && (
+                <Button type="button" onClick={handleCreate} disabled={busy !== null}>
+                  {busy === "create" ? "Creating…" : editingId ? "Save and review" : "Create quiz"}
+                </Button>
+              )}
+              {step === 4 && (
+                <>
+                  <Button type="button" variant="outline" onClick={handleSave} disabled={busy !== null}>
+                    {busy === "save" ? "Saving…" : "Save draft"}
+                  </Button>
+                  <Button type="button" onClick={handlePublish} disabled={busy !== null}>
+                    {busy === "publish" ? "Publishing…" : "Publish quiz"}
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </DashboardLayout>
