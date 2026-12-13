@@ -819,11 +819,43 @@ submissionsRouter.get(
       .eq("submission_id", submissionId);
     if (filesError) throw new AppError(filesError.message, 500);
 
+    // storage_path never leaves the server: the client only gets a
+    // short-lived signed URL (300s), refreshed via the file-url route below.
     const filesWithUrls = await Promise.all(
-      (files ?? []).map(async (f) => ({ ...f, download_url: await createSignedDownloadUrl(f.storage_path) }))
+      (files ?? []).map(async ({ storage_path, ...f }) => ({
+        ...f,
+        download_url: await createSignedDownloadUrl(storage_path),
+      }))
     );
 
     res.json({ submission, values, files: filesWithUrls, review_history: reviewHistory ?? [] });
+  })
+);
+
+/** GET /api/submissions/manage/:id/files/:fileId/url — fresh signed URL.
+ *  Signed URLs expire after 300s; the file viewer calls this when a preview
+ *  fetch fails on an expired link instead of forcing a page reload. Same
+ *  ownership gate as the detail route, and the file must belong to this
+ *  submission, so a reviewer can never mint a URL for another workspace's
+ *  file by guessing ids. */
+submissionsRouter.get(
+  "/manage/:id/files/:fileId/url",
+  requireAuth,
+  reviewLimiter,
+  asyncHandler(async (req, res) => {
+    const submissionId = z.string().uuid().parse(req.params.id);
+    const fileId = z.string().uuid().parse(req.params.fileId);
+    await getOwnedSubmission(req.owner!.id, submissionId);
+
+    const { data: file, error } = await supabase
+      .from("submission_files")
+      .select("storage_path")
+      .eq("id", fileId)
+      .eq("submission_id", submissionId)
+      .maybeSingle();
+    if (error || !file) throw new AppError("We could not find that file.", 404);
+
+    res.json({ download_url: await createSignedDownloadUrl(file.storage_path) });
   })
 );
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Download, FileText } from "lucide-react";
+import { ArrowLeft, Download, Eye, FileText } from "lucide-react";
+import { FileViewer } from "../../components/FileViewer.js";
+import { fileKind, previewLabel } from "../../lib/fileViewer.js";
 import { DashboardLayout } from "../../components/DashboardLayout.js";
 import { Card } from "../../components/ui/Card.js";
 import { Skeleton } from "../../components/ui/Skeleton.js";
@@ -31,6 +33,8 @@ export default function SubmissionDetail() {
   const [maxScore, setMaxScore] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
   // One idempotency key per review intent (outcome + feedback). A retry of
   // the same intent reuses the key, so the server returns the original
   // result instead of reviewing or emailing twice.
@@ -128,15 +132,20 @@ export default function SubmissionDetail() {
     (submission.review_status === null || submission.review_status === "pending");
   const valueByField = new Map(values.map((v) => [v.field_id, v.value_text ?? v.value_json]));
   const fieldsSorted = [...submission.form.form_fields].sort((a, b) => a.position - b.position);
+  const selectedFile = files.find((f) => f.id === selectedFileId) ?? files[0] ?? null;
 
   return (
     <DashboardLayout title={submission.reference_number} action={<span />}>
-      <div className="max-w-2xl mx-auto flex flex-col gap-5">
+      <div className="max-w-6xl mx-auto flex flex-col gap-5">
         <Link to={`/dashboard/forms/${formId}`} className="flex items-center gap-1.5 text-sm text-ink-600 hover:text-ink-900 w-fit">
           <ArrowLeft size={14} /> Back to submissions
         </Link>
 
-        <Card>
+        {/* Desktop: file viewer left, grading/comments/correction sticky
+            right, so reviewing never means download-and-come-back.
+            Mobile: single column, viewer opens as a bottom sheet. */}
+        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+        <Card className="order-1 lg:col-start-1">
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-sm text-primary-700">{submission.reference_number}</p>
@@ -151,7 +160,7 @@ export default function SubmissionDetail() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="order-3 lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <h2 className="font-semibold text-ink-900">Review</h2>
             <ReviewStatusBadge status={submission.review_status} showLegacyLabel />
@@ -311,7 +320,7 @@ export default function SubmissionDetail() {
           )}
         </Card>
 
-        <Card>
+        <Card className="order-4 lg:col-start-1">
           <h2 className="font-semibold text-ink-900 mb-4">Responses</h2>
           <div className="flex flex-col divide-y divide-stone-100">
             {fieldsSorted.map((field) => {
@@ -334,28 +343,68 @@ export default function SubmissionDetail() {
         </Card>
 
         {files.length > 0 && (
-          <Card>
-            <h2 className="font-semibold text-ink-900 mb-4">Files</h2>
-            <div className="flex flex-col gap-2">
-              {files.map((file) => (
-                <a
-                  key={file.id}
-                  href={file.download_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-control border border-stone-200 hover:border-stone-300 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileText size={16} className="text-primary-700 shrink-0" />
-                    <span className="text-sm text-ink-900 truncate">{file.original_name}</span>
-                    <span className="text-xs text-ink-400 shrink-0">{(file.size_bytes / 1024 / 1024).toFixed(1)}MB</span>
-                  </div>
-                  <Download size={16} className="text-ink-400 shrink-0" />
-                </a>
-              ))}
-            </div>
-          </Card>
+          <div className="order-2 lg:col-start-1 flex flex-col gap-5 min-w-0">
+            <Card>
+              <h2 className="font-semibold text-ink-900 mb-4">Files</h2>
+              <div className="flex flex-col gap-2">
+                {files.map((file) => {
+                  const kind = fileKind(file.mime_type, file.original_name);
+                  const selected = selectedFile?.id === file.id;
+                  return (
+                    <div
+                      key={file.id}
+                      className={`flex items-center rounded-control border transition-colors ${
+                        selected ? "border-primary-600 bg-primary-50/40" : "border-stone-200 hover:border-stone-300"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setSelectedFileId(file.id);
+                          setViewerOpen(true);
+                        }}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 px-3.5 min-h-[48px] text-left"
+                      >
+                        <FileText size={16} className="text-primary-700 shrink-0" />
+                        <span className="text-sm text-ink-900 truncate">{file.original_name}</span>
+                        <span className="text-xs text-ink-400 shrink-0">
+                          {(file.size_bytes / 1024 / 1024).toFixed(1)}MB
+                        </span>
+                        <span className="ml-auto flex items-center gap-1 text-xs font-medium text-primary-700 shrink-0">
+                          <Eye size={14} /> {previewLabel(kind)}
+                        </span>
+                      </button>
+                      <a
+                        href={file.download_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Download ${file.original_name}`}
+                        className="min-w-[44px] min-h-[48px] grid place-items-center text-ink-400 shrink-0"
+                      >
+                        <Download size={16} />
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-ink-400 mt-3">
+                Preview opens here. Grade, comment or ask for correction beside it, no download needed.
+              </p>
+            </Card>
+
+            {selectedFile && (
+              <div className={viewerOpen ? "contents" : "hidden lg:contents"}>
+                <FileViewer
+                  file={selectedFile}
+                  submissionId={submission.id}
+                  onClose={() => setViewerOpen(false)}
+                />
+              </div>
+            )}
+          </div>
         )}
+        </div>
       </div>
     </DashboardLayout>
   );
