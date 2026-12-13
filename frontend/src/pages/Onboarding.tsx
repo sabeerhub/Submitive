@@ -81,7 +81,7 @@ export default function Onboarding() {
             <div className="rounded-control bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm text-ink-600">
               Your submission links will look like
               <br />
-              <span className="font-mono text-ink-900">submitiv.app/s/…</span> for forms in{" "}
+              <span className="font-mono text-ink-900">/s/…</span> for forms in{" "}
               <span className="font-mono text-primary-700">{slugPreview}</span>
             </div>
 

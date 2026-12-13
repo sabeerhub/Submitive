@@ -448,7 +448,7 @@ export default function PublicSubmission() {
                       [countdown.seconds, "Seconds"],
                     ].map(([val, label]) => (
                       <div key={label as string} className="bg-stone-50 rounded-control px-3 py-2.5 text-center flex-1">
-                        <p className="text-lg font-bold tabular-nums text-ink-900">{String(val).padStart(2, "0")}</p>
+                        <p className="text-lg font-medium tabular-nums text-ink-900">{String(val).padStart(2, "0")}</p>
                         <p className="text-2xs text-ink-400 uppercase tracking-wide mt-0.5">{label}</p>
                       </div>
                     ))}

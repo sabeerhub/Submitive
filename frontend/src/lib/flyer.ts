@@ -16,9 +16,14 @@ export interface FlyerFormInput {
   closes_at: string;
   timezone?: string | null;
   slug: string;
+  /** "submission" (default, /s/:slug) or "quiz" (Quizy, /quiz/:slug). */
+  kind?: "submission" | "quiz";
+  /** Quizy detail line, e.g. "20 questions · 20 minutes · start within 10 minutes". */
+  detail?: string;
 }
 
 export interface FlyerData {
+  kind: "submission" | "quiz";
   courseCode: string;
   courseTitle: string;
   question: string;
@@ -57,14 +62,17 @@ export function formatDeadline(closesAt: string, timezone?: string | null): stri
 export function shapeFlyerData(form: FlyerFormInput, origin: string): FlyerData {
   const courseCode = (form.course_code ?? "").trim() || form.title;
   const courseTitle = (form.course_title ?? "").trim() || (form.course_code ? form.title : "Assignment submission");
-  const question = truncate(form.instructions || form.description || form.title, QUESTION_MAX);
-  const url = `${origin.replace(/\/$/, "")}/s/${form.slug}`;
+  const kind = form.kind ?? "submission";
+  const question = truncate(form.detail || form.instructions || form.description || form.title, QUESTION_MAX);
+  const url = `${origin.replace(/\/$/, "")}/${kind === "quiz" ? "quiz" : "s"}/${form.slug}`;
   const shortLink = url.replace(/^https?:\/\//, "");
   const deadlineLabel = formatDeadline(form.closes_at, form.timezone);
   const shareText =
-    `${courseCode} — ${courseTitle}\n${question}\nDeadline: ${deadlineLabel}\nSubmit here (no account needed): ${url}`;
+    kind === "quiz"
+      ? `${courseCode} — ${courseTitle}\nQuizy: ${form.title}\n${question}\nStart here (registration number only): ${url}`
+      : `${courseCode} — ${courseTitle}\n${question}\nDeadline: ${deadlineLabel}\nSubmit here (no account needed): ${url}`;
   const fileName = `submitiv-${form.slug}-flyer.png`;
-  return { courseCode, courseTitle, question, deadlineLabel, url, shortLink, shareText, fileName };
+  return { kind, courseCode, courseTitle, question, deadlineLabel, url, shortLink, shareText, fileName };
 }
 
 export function whatsappShareUrl(data: FlyerData): string {
@@ -130,7 +138,7 @@ export async function renderFlyerPng(data: FlyerData): Promise<Blob> {
   ctx.arc(80 + wordWidth + 17, 121, 9, 0, Math.PI * 2);
   ctx.fill();
   ctx.font = `700 30px ${FONT}`;
-  ctx.fillText("ASSIGNMENT SUBMISSION", 80, 180);
+  ctx.fillText(data.kind === "quiz" ? "QUIZY — CLASS QUIZ" : "ASSIGNMENT SUBMISSION", 80, 180);
 
   // Course code + title (shrink long titles to fit the left column)
   ctx.fillStyle = INK;
@@ -148,7 +156,7 @@ export async function renderFlyerPng(data: FlyerData): Promise<Blob> {
   // The question
   ctx.fillStyle = RED;
   ctx.font = `700 34px ${FONT}`;
-  ctx.fillText("The question", 80, 524);
+  ctx.fillText(data.kind === "quiz" ? "The quiz" : "The question", 80, 524);
   ctx.fillStyle = INK;
   ctx.font = `400 40px ${FONT}`;
   const lines = wrapText(ctx, data.question, 820).slice(0, 5);
@@ -161,7 +169,7 @@ export async function renderFlyerPng(data: FlyerData): Promise<Blob> {
   ctx.fill();
   ctx.fillStyle = "#FFFFFF";
   ctx.font = `700 28px ${FONT}`;
-  ctx.fillText("DEADLINE", 120, 908);
+  ctx.fillText(data.kind === "quiz" ? "START WINDOW OPENS" : "DEADLINE", 120, 908);
   ctx.font = `700 48px ${FONT}`;
   ctx.fillText(data.deadlineLabel, 120, 968);
 
@@ -183,10 +191,10 @@ export async function renderFlyerPng(data: FlyerData): Promise<Blob> {
   ctx.drawImage(qrImg, 1040, 250, 460, 460);
   ctx.fillStyle = INK;
   ctx.font = `700 44px ${FONT}`;
-  ctx.fillText("Scan to submit", 1040, 784);
+  ctx.fillText(data.kind === "quiz" ? "Scan to start" : "Scan to submit", 1040, 784);
   ctx.fillStyle = GREY;
   ctx.font = `400 34px ${FONT}`;
-  ctx.fillText("No account needed", 1040, 832);
+  ctx.fillText(data.kind === "quiz" ? "Registration number only" : "No account needed", 1040, 832);
   ctx.fillStyle = RED;
   ctx.font = `700 34px ${FONT}`;
   ctx.fillText(data.shortLink, 1020, 952);
@@ -195,7 +203,9 @@ export async function renderFlyerPng(data: FlyerData): Promise<Blob> {
   ctx.fillStyle = GREY;
   ctx.font = `400 28px ${FONT}`;
   ctx.fillText(
-    "Keep your reference code after submitting. Track your mark and lecturer comments with it.",
+    data.kind === "quiz"
+      ? "One attempt per registration number. Your score shows immediately after you submit."
+      : "Keep your reference code after submitting. Track your mark and lecturer comments with it.",
     80, 1078
   );
 

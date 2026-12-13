@@ -27,7 +27,7 @@ export function RichTextEditor({ value, onChange, placeholder, minHeight = 220 }
           plugins: "lists link table wordcount fullscreen autosave",
           toolbar:
             "undo redo | bold italic underline | alignleft aligncenter alignright | bullist numlist | link table | fullscreen",
-          content_style: "body { font-family: Inter, sans-serif; font-size: 14px; color: #0F172A; }",
+          content_style: "body { font-family: Inter, sans-serif; font-size: 14px; color: #1A0508; }",
           autosave_interval: "20s",
           branding: false,
         }}

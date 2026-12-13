@@ -131,8 +131,8 @@ export default function FormSubmissions() {
                 onClick={() => setReviewFilter(filter.value)}
                 className={
                   active
-                    ? "text-sm font-semibold px-4 min-h-[44px] rounded-full bg-primary-500 text-white transition-colors"
-                    : "text-sm font-medium px-4 min-h-[44px] rounded-full border border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors"
+                    ? "text-sm font-medium px-4 min-h-[44px] rounded-control bg-primary-600 text-white transition-colors"
+                    : "text-sm font-medium px-4 min-h-[44px] rounded-control border border-stone-200 text-ink-600 hover:border-stone-300 hover:text-ink-900 transition-colors"
                 }
               >
                 {filter.label}

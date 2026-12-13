@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { WifiOff } from "lucide-react";
 import { useOnline } from "./hooks/useOnline.js";
 import { SESSION_EXPIRED_EVENT } from "./lib/api.js";
@@ -18,11 +18,33 @@ import TrackSubmission from "./pages/TrackSubmission.js";
 import TrackStatus from "./pages/TrackStatus.js";
 import FormsList from "./pages/dashboard/FormsList.js";
 import Team from "./pages/dashboard/Team.js";
-import Templates from "./pages/dashboard/Templates.js";
+import Quiz from "./pages/dashboard/Quiz.js";
+import PublicQuiz from "./pages/PublicQuiz.js";
+import InviteAccept from "./pages/InviteAccept.js";
 import FormSubmissions from "./pages/dashboard/FormSubmissions.js";
 import SubmissionDetail from "./pages/dashboard/SubmissionDetail.js";
 import NotFound from "./pages/NotFound.js";
 import { ProtectedRoute } from "./components/ProtectedRoute.js";
+
+
+const ROUTE_TITLES: Array<[RegExp, string]> = [
+  [/^\/$/, "Submitiv — Submitted on time. With proof."],
+  [/^\/login/, "Login — Submitiv"],
+  [/^\/register/, "Create your account — Submitiv"],
+  [/^\/forgot-password/, "Reset your password — Submitiv"],
+  [/^\/track/, "Track your submission — Submitiv"],
+  [/^\/s\//, "Submit — Submitiv"],
+  [/^\/quiz\//, "Quizy — Submitiv"],
+  [/^\/dashboard\/quiz/, "Quizy — Submitiv"],
+  [/^\/dashboard\/team/, "Team — Submitiv"],
+  [/^\/dashboard\/settings/, "Settings — Submitiv"],
+  [/^\/dashboard\/forms/, "Submissions — Submitiv"],
+  [/^\/dashboard/, "Overview — Submitiv"],
+  [/^\/forms/, "Submission builder — Submitiv"],
+  [/^\/workspaces/, "Your workspaces — Submitiv"],
+  [/^\/onboarding/, "Name your workspace — Submitiv"],
+  [/^\/invite\//, "Workspace invitation — Submitiv"],
+];
 
 const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding"];
 
@@ -30,6 +52,12 @@ export default function App() {
   const online = useOnline();
   const location = useLocation();
   const navigate = useNavigate();
+
+
+  useEffect(() => {
+    const match = ROUTE_TITLES.find(([pattern]) => pattern.test(location.pathname));
+    document.title = match ? match[1] : "Submitiv — Submitted on time. With proof.";
+  }, [location.pathname]);
 
   // Session expired mid-work: send the person to login and bring them
   // straight back to the page they were on after signing in again.
@@ -66,6 +94,8 @@ export default function App() {
       <Route path="/s/:slug/receipt/:submissionId" element={<SubmissionReceipt />} />
       <Route path="/track" element={<TrackSubmission />} />
       <Route path="/track/status" element={<TrackStatus />} />
+      <Route path="/quiz/:slug" element={<PublicQuiz />} />
+      <Route path="/invite/:token" element={<InviteAccept />} />
 
       {/* Onboarding */}
       <Route
@@ -82,7 +112,8 @@ export default function App() {
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="/dashboard/forms" element={<ProtectedRoute><FormsList /></ProtectedRoute>} />
       <Route path="/dashboard/forms/:id" element={<ProtectedRoute><FormSubmissions /></ProtectedRoute>} />
-      <Route path="/dashboard/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
+      <Route path="/dashboard/quiz" element={<ProtectedRoute><Quiz /></ProtectedRoute>} />
+      <Route path="/dashboard/templates" element={<Navigate to="/dashboard/quiz" replace />} />
       <Route path="/dashboard/team" element={<ProtectedRoute><Team /></ProtectedRoute>} />
       <Route path="/dashboard/settings" element={<ProtectedRoute><ComingSoon title="Settings" /></ProtectedRoute>} />
       <Route

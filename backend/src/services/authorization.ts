@@ -70,10 +70,18 @@ export async function getWorkspaceRole(
   return (data?.role as "owner" | "admin" | "member" | undefined) ?? null;
 }
 
+/** Throws 404 for non-members, 403 for members without an allowed role. Returns the role. */
+export async function assertWorkspaceRole(ownerId: string, workspaceId: string, roles: string[], message: string) {
+  const role = await getWorkspaceRole(ownerId, workspaceId);
+  if (!role) throw new AppError("Not found", 404);
+  if (!roles.includes(role)) throw new AppError(message, 403);
+  return role;
+}
+
 /**
- * Phase 3E-1 (D1): reviewing is restricted to workspace owner/admin roles.
- * A plain member can still view submissions (existing manage access), but
- * cannot decide them. Non-members get 404 so the submission's existence
+ * Team standard: every workspace member may view and review submissions;
+ * publishing and team management stay owner/admin. Non-members get 404 so
+ * the submission's existence
  * is not leaked; members without the role get an honest 403.
  * The apply_review database function repeats this check inside its
  * transaction — this API-layer check runs first for clean HTTP errors.
@@ -88,9 +96,6 @@ export async function assertCanReviewSubmission(ownerId: string, submissionId: s
   if (!submission) throw new AppError("Not found", 404);
   const role = await getWorkspaceRole(ownerId, submission.workspace_id);
   if (!role) throw new AppError("Not found", 404);
-  if (role !== "owner" && role !== "admin") {
-    throw new AppError("Only workspace owners and admins can review submissions.", 403);
-  }
   return submission;
 }
 

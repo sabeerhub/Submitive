@@ -5,7 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getDeadlineState } from "../services/deadlineEngine.js";
-import { assertOwnerHasWorkspace, getOwnedForm } from "../services/authorization.js";
+import { assertOwnerHasWorkspace, assertWorkspaceRole, getOwnedForm } from "../services/authorization.js";
 import { publicReadLimiter } from "../middleware/rateLimiter.js";
 
 export const formsRouter = Router();
@@ -62,7 +62,7 @@ formsRouter.post(
     // Verify the caller actually belongs to the workspace they're creating
     // a form in — without this, any authenticated owner could pass any
     // workspace_id and create forms inside a stranger's workspace.
-    await assertOwnerHasWorkspace(req.owner!.id, body.workspace_id);
+    await assertWorkspaceRole(req.owner!.id, body.workspace_id, ["owner","admin"], "Members can view and review. Ask an owner or admin to publish.");
 
     let slug = buildFormSlug(body.course_code);
 
@@ -156,7 +156,8 @@ formsRouter.patch(
   "/manage/:id",
   asyncHandler(async (req, res) => {
     const formId = z.string().uuid().parse(req.params.id);
-    await getOwnedForm(req.owner!.id, formId);
+    const existingForm = await getOwnedForm(req.owner!.id, formId);
+    await assertWorkspaceRole(req.owner!.id, existingForm.workspace_id, ["owner","admin"], "Members can view and review. Ask an owner or admin to publish.");
 
     const body = updateFormSchema.parse(req.body);
     const { fields, workspace_id, ...formPatch } = body;

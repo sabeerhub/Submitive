@@ -83,7 +83,7 @@ export function parseIdempotencyKey(header: string | string[] | undefined): stri
 export function mapReviewRpcError(message: string): AppError {
   if (message.includes("REVIEW_NOT_FOUND")) return new AppError("Not found", 404);
   if (message.includes("REVIEW_FORBIDDEN")) {
-    return new AppError("Only workspace owners and admins can review submissions.", 403);
+    return new AppError("Only workspace members can review submissions.", 403);
   }
   if (message.includes("REVIEW_NOT_COMPLETED")) {
     return new AppError("This submission is not finished yet, so it cannot be reviewed.", 409);

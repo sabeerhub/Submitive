@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { NavLink, Link, useNavigate, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { LayoutGrid, FileStack, LayoutTemplate, Users, Settings, LogOut, Plus, Menu, X, Check, ChevronDown } from "lucide-react";
+import { LayoutGrid, FileStack, ListChecks, Users, Settings, LogOut, Plus, Menu, X, Check, ChevronDown } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.js";
 import { logout } from "../lib/auth.js";
 import { Button } from "./ui/Button.js";
 import { Wordmark } from "./ui/Wordmark.js";
+import { Badge } from "./ui/Badge.js";
+import { InviteBanner } from "./InviteBanner.js";
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Overview", icon: LayoutGrid, end: true },
   { to: "/dashboard/forms", label: "Submissions", icon: FileStack },
-  { to: "/dashboard/templates", label: "Templates", icon: LayoutTemplate },
+  { to: "/dashboard/quiz", label: "Quizy", icon: ListChecks },
   { to: "/dashboard/team", label: "Team", icon: Users },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
@@ -69,7 +71,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               <ChevronDown size={14} className={`transition-transform duration-fast ${switcherOpen ? "rotate-180" : ""}`} />
             </span>
           </span>
-          <span className="block text-sm font-medium text-ink-900 truncate mt-0.5">{workspace?.name ?? "—"}</span>
+          <span className="flex items-center gap-2 mt-0.5">
+            <span className="text-sm font-medium text-ink-900 truncate">{workspace?.name ?? "—"}</span>
+            {workspace?.role && <Badge tone={workspace.role === "owner" ? "info" : "neutral"}>{workspace.role}</Badge>}
+          </span>
         </button>
 
         <AnimatePresence initial={false}>
@@ -103,7 +108,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       >
                         <span
                           aria-hidden="true"
-                          className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 text-[13px] font-semibold ${
+                          className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 text-xs font-medium ${
                             isCurrent ? "bg-primary-700 text-white" : "bg-stone-100 text-ink-600"
                           }`}
                         >
@@ -113,7 +118,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                           <span className={`block text-sm truncate ${isCurrent ? "font-semibold text-ink-900" : "font-medium text-ink-900"}`}>
                             {ws.name}
                           </span>
-                          <span className="block text-xs text-ink-400 truncate">{ws.slug}</span>
+                          <span className="block text-xs text-ink-400 truncate">{ws.slug}{ws.role ? ` · ${ws.role}` : ""}</span>
                         </span>
                         {isCurrent && <Check size={16} className="text-primary-700 shrink-0" aria-label="Current workspace" />}
                       </button>
@@ -190,6 +195,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function DashboardLayout({ children, title, action }: { children: ReactNode; title: string; action?: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { activeWorkspace } = useAuth();
+  const canPublish = activeWorkspace?.role !== "member";
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Close the off-canvas nav automatically on route change and lock scroll
@@ -261,11 +268,13 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
             <h1 className="text-lg sm:text-xl font-semibold text-ink-900 font-display truncate">{title}</h1>
           </div>
           <div className="shrink-0">
-            {action ?? (
+            {action ?? (canPublish ? (
               <Button size="md" onClick={() => navigate("/forms/new")}>
                 <Plus size={16} /> <span className="hidden sm:inline">New Submission</span>
               </Button>
-            )}
+            ) : (
+              <span className="text-xs text-ink-400 hidden sm:block">Member: view and review</span>
+            ))}
           </div>
         </header>
         <motion.main
@@ -276,6 +285,7 @@ export function DashboardLayout({ children, title, action }: { children: ReactNo
           transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           className="px-4 sm:px-8 py-6 sm:py-8"
         >
+          <InviteBanner />
           {children}
         </motion.main>
       </div>

@@ -77,10 +77,10 @@ export default {
 
       boxShadow: {
         // Named by elevation level, not by vibe — keeps usage consistent.
-        xs: "0 1px 2px rgba(15, 23, 42, 0.05)",
-        sm: "0 1px 2px rgba(15,23,42,0.04), 0 4px 10px rgba(15, 23, 42, 0.05)",
-        md: "0 2px 4px rgba(15,23,42,0.04), 0 10px 24px rgba(15, 23, 42, 0.07)",
-        lg: "0 4px 10px rgba(15,23,42,0.05), 0 20px 48px rgba(15, 23, 42, 0.10)",
+        xs: "0 1px 2px rgba(26, 5, 8, 0.05)",
+        sm: "0 1px 2px rgba(26,5,8,0.04), 0 4px 10px rgba(26, 5, 8, 0.05)",
+        md: "0 2px 4px rgba(26,5,8,0.04), 0 10px 24px rgba(26, 5, 8, 0.07)",
+        lg: "0 4px 10px rgba(26,5,8,0.05), 0 20px 48px rgba(26, 5, 8, 0.10)",
         "focus-ring": "0 0 0 4px rgba(220, 38, 38, 0.16)",
       },
 

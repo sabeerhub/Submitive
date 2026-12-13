@@ -22,10 +22,16 @@ describe("normalizeAnalytics", () => {
     expect(result.previous_period_total).toBe(0);
     expect(result.timezone).toBe("UTC");
     expect(result.total_submissions).toBe(3);
+    expect(result.pending_review).toEqual({ count: 0, items: [] });
+    expect(result.recent_submissions).toEqual([]);
+    expect(result.live_quizzes).toBeNull();
   });
 
   it("keeps the full new-backend shape untouched", () => {
     const full = {
+      pending_review: { count: 1, items: [] },
+      recent_submissions: [],
+      live_quizzes: 2,
       daily: [],
       total_submissions: 5,
       previous_period_total: 2,

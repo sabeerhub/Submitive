@@ -87,3 +87,24 @@ export const trackingLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many tracking attempts. Please wait a minute and try again." },
 });
+
+/** Public quiz start/submit. A whole class behind one school NAT IP may
+ *  start in the same minute, so this is generous (300/min/IP) while still
+ *  capping scripted attempt-spam; one-attempt-per-reg is the real guard. */
+export const quizPublicLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many tries in a short time. Please wait a minute, then try again." },
+});
+
+/** AI question generation — authenticated lecturers only, each call costs
+ *  real model tokens, so 10/min/IP is far above human pace. */
+export const quizAiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many AI generation tries. Please wait a minute, then try again." },
+});
