@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { NavLink, Link, useNavigate, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { LayoutGrid, FileStack, LayoutTemplate, Users, Settings, LogOut, Plus, Menu, X } from "lucide-react";
+import { LayoutGrid, FileStack, LayoutTemplate, Users, Settings, LogOut, Plus, Menu, X, Check, ChevronDown } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.js";
 import { logout } from "../lib/auth.js";
 import { Button } from "./ui/Button.js";
@@ -17,7 +17,28 @@ const NAV_ITEMS = [
 ];
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { owner, activeWorkspace } = useAuth();
+  const { owner, workspaces, activeWorkspace, setActiveWorkspaceId } = useAuth();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  // Close the workspace switcher on outside tap/click or Escape.
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setSwitcherOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSwitcherOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [switcherOpen]);
   const navigate = useNavigate();
   const location = useLocation();
   const workspace = activeWorkspace;
@@ -33,16 +54,92 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <Wordmark className="text-xl" />
       </div>
 
-      <div className="px-4">
-        <Link
-          to="/workspaces"
-          className="block rounded-control bg-stone-50 hover:bg-stone-100 px-3.5 py-2.5 mb-5 transition-colors duration-fast"
+      <div className="px-4 mb-5" ref={switcherRef}>
+        <button
+          type="button"
+          onClick={() => setSwitcherOpen((open) => !open)}
+          aria-haspopup="true"
+          aria-expanded={switcherOpen}
+          className="w-full text-left rounded-control bg-stone-50 hover:bg-stone-100 px-3.5 py-2.5 min-h-[44px] transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-1"
         >
-          <p className="text-2xs text-ink-400 uppercase tracking-wide flex items-center justify-between">
-            Workspace <span className="normal-case font-medium text-primary-700">Switch</span>
-          </p>
-          <p className="text-sm font-medium text-ink-900 truncate mt-0.5">{workspace?.name ?? "—"}</p>
-        </Link>
+          <span className="text-2xs text-ink-400 uppercase tracking-wide flex items-center justify-between">
+            Workspace
+            <span className="normal-case font-medium text-primary-700 flex items-center gap-1">
+              Switch
+              <ChevronDown size={14} className={`transition-transform duration-fast ${switcherOpen ? "rotate-180" : ""}`} />
+            </span>
+          </span>
+          <span className="block text-sm font-medium text-ink-900 truncate mt-0.5">{workspace?.name ?? "—"}</span>
+        </button>
+
+        <AnimatePresence initial={false}>
+          {switcherOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2 rounded-card border border-stone-200 bg-white p-1.5 shadow-lg shadow-ink-900/5" role="menu" aria-label="Switch workspace">
+                <div className="max-h-64 overflow-y-auto">
+                  {workspaces.map((ws) => {
+                    const isCurrent = ws.id === workspace?.id;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        role="menuitem"
+                        aria-current={isCurrent || undefined}
+                        onClick={() => {
+                          setActiveWorkspaceId(ws.id);
+                          setSwitcherOpen(false);
+                          onNavigate?.();
+                          navigate("/dashboard");
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-2.5 min-h-[44px] rounded-control text-left transition-colors duration-fast ${
+                          isCurrent ? "bg-primary-50" : "hover:bg-stone-50"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 text-[13px] font-semibold ${
+                            isCurrent ? "bg-primary-700 text-white" : "bg-stone-100 text-ink-600"
+                          }`}
+                        >
+                          {(ws.name.trim().slice(0, 1) || "?").toUpperCase()}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className={`block text-sm truncate ${isCurrent ? "font-semibold text-ink-900" : "font-medium text-ink-900"}`}>
+                            {ws.name}
+                          </span>
+                          <span className="block text-xs text-ink-400 truncate">{ws.slug}</span>
+                        </span>
+                        {isCurrent && <Check size={16} className="text-primary-700 shrink-0" aria-label="Current workspace" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="border-t border-stone-100 mt-1.5 pt-1.5">
+                  <Link
+                    to="/workspaces"
+                    onClick={() => { setSwitcherOpen(false); onNavigate?.(); }}
+                    className="flex items-center gap-2.5 px-2.5 min-h-[44px] rounded-control text-sm font-medium text-ink-600 hover:bg-stone-50 hover:text-ink-900 transition-colors duration-fast"
+                  >
+                    <LayoutGrid size={16} className="shrink-0" /> All workspaces
+                  </Link>
+                  <Link
+                    to="/onboarding"
+                    onClick={() => { setSwitcherOpen(false); onNavigate?.(); }}
+                    className="flex items-center gap-2.5 px-2.5 min-h-[44px] rounded-control text-sm font-medium text-primary-700 hover:bg-primary-50 transition-colors duration-fast"
+                  >
+                    <Plus size={16} className="shrink-0" /> Create new workspace
+                  </Link>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <nav aria-label="Primary" className="flex-1 px-3 flex flex-col gap-0.5">

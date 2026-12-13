@@ -15,24 +15,7 @@ import { StatusBadge } from "../components/ui/Badge.js";
 import { useAuth } from "../contexts/AuthContext.js";
 import { api } from "../lib/api.js";
 import type { FormSummary } from "../types/domain.js";
-
-interface Analytics {
-  daily: { date: string; count: number }[];
-  total_submissions: number;
-  previous_period_total: number;
-  review_status: {
-    pending: number;
-    reviewed: number;
-    needs_correction: number;
-    rejected: number;
-    legacy: number;
-  };
-  top_forms: { form_id: string; title: string; count: number }[];
-  total_forms: number;
-  live_forms: number;
-  days: number;
-  timezone: string;
-}
+import { normalizeAnalytics, type Analytics } from "../lib/analytics.js";
 
 const PERIODS = [7, 30, 90] as const;
 
@@ -85,8 +68,8 @@ export default function Dashboard() {
     setAnalyticsError(false);
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     api
-      .get<Analytics>(`/workspaces/${workspace.id}/analytics?days=${days}&tz=${encodeURIComponent(tz)}`)
-      .then(setAnalytics)
+      .get<Partial<Analytics>>(`/workspaces/${workspace.id}/analytics?days=${days}&tz=${encodeURIComponent(tz)}`)
+      .then((raw) => setAnalytics(normalizeAnalytics(raw, days)))
       .catch(() => {
         setAnalytics(null);
         setAnalyticsError(true);
