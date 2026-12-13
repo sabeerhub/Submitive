@@ -22,6 +22,7 @@ import {
   lagosDayStart,
   monitorOwnerEmails,
   monitorSearchTerm,
+  maskEmail, maskName, maskRegistration, redactEmails,
   monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
@@ -36,6 +37,7 @@ export const monitorRouter = Router();
  * server env list; everyone else needs a monitor_roles row.
  * Enforced here on the backend — hiding the page in the UI is not security.
  */
+const isSupport = (req: Request) => req.monitorRole === "support";
 function requireMonitor(minimum: MonitorRole = "support") {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -456,24 +458,27 @@ monitorRouter.get("/errors", requireAuth, requireMonitor("support"), asyncHandle
   if(q) query=query.or(`message.ilike.%${q.replace(/[%_,()]/g,"")}%,path.ilike.%${q.replace(/[%_,()]/g,"")}%`);
   const {data,error}=await query;
   if(error) return res.json({errors:null});
-  res.json({errors:data??[]});
+  res.json({errors:(data??[]).map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email)}:r)});
 }));
 
 // Support export: CSV report of recent errors + security events.
-monitorRouter.get("/export", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
-  const {data,error}=await supabase.from("error_events").select("kind,method,path,status,message,actor_email,resolved_at,created_at").order("created_at",{ascending:false}).limit(500);
-  if(error) throw new AppError("Export is not available right now.",503);
-  const head="created_at,kind,method,path,status,message,actor_email,resolved_at";
-  const lines=(data??[]).map((r:any)=>[r.created_at,r.kind,r.method,r.path,r.status,r.message,r.actor_email,r.resolved_at].map(csvCell).join(","));
+monitorRouter.get("/export", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
   res.setHeader("Content-Type","text/csv"); res.setHeader("Content-Disposition","attachment; filename=submitiv-report.csv");
-  res.send([head,...lines].join("\n"));
+  res.write("created_at,kind,method,path,status,message,actor_email,resolved_at\n");
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from("error_events").select("kind,method,path,status,message,actor_email,resolved_at,created_at").order("created_at",{ascending:false}).order("id",{ascending:true}).range(offset,offset+499);
+    if(error){res.destroy(new Error("Export failed"));return;}
+    for(const r of (data??[]) as any[]) res.write([r.created_at,r.kind,r.method,r.path,r.status,r.message,isSupport(req)?maskEmail(r.actor_email):r.actor_email,r.resolved_at].map(csvCell).join(",")+"\n");
+    if(!data||data.length<500)break;
+  }
+  res.end();
 }));
 
 // Support notes: shared team notes, every role can read and add.
-monitorRouter.get("/notes", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+monitorRouter.get("/notes", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
   const {data,error}=await supabase.from("monitor_notes").select("id,author_email,body,created_at").order("created_at",{ascending:false}).limit(50);
   if(error) return res.json({notes:null});
-  res.json({notes:data??[]});
+  res.json({notes:(data??[]).map((r:any)=>isSupport(req)?{...r,author_email:maskEmail(r.author_email)}:r)});
 }));
 monitorRouter.post("/notes", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
   const body=z.object({body:z.string().trim().min(1).max(1000)}).parse(req.body??{});
@@ -514,7 +519,7 @@ monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler
   } else workspaceCounts={};
   res.json({
     total,new_today:newToday,new_7d:new7d,
-    users:rows.map(r=>({id:r.id,email:r.email,full_name:r.full_name,created_at:r.created_at,disabled:!!r.disabled_at,anonymized:!!r.anonymized_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
+    users:rows.map(r=>({id:r.id,email:isSupport(req)?maskEmail(r.email):r.email,full_name:isSupport(req)?maskName(r.full_name):r.full_name,created_at:r.created_at,disabled:!!r.disabled_at,anonymized:!!r.anonymized_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
   });
 }));
 
@@ -551,7 +556,7 @@ monitorRouter.get("/users/:id", requireAuth, requireMonitor("support"), asyncHan
   let firebase:unknown=null;
   try{ firebase=await getFirebaseUser(target.firebase_uid); }catch{ firebase=null; }
   res.json({user:{
-    id:target.id,email:target.email,full_name:target.full_name,created_at:target.created_at,
+    id:target.id,email:isSupport(req)?maskEmail(target.email):target.email,full_name:isSupport(req)?maskName(target.full_name):target.full_name,created_at:target.created_at,
     disabled:!!target.disabled_at,anonymized:!!target.anonymized_at,
     monitor_role:monitorOwnerEmails().includes(String(target.email).toLowerCase())?"owner":(roleRow?.role??null),
     firebase,
@@ -659,11 +664,23 @@ async function safeList(table:string, cols:string, orderCol:string, q:string, se
 }
 async function countsBy(table:string, col:string, ids:string[]){
   if(!ids.length) return {} as Record<string,number>;
-  const {data,error}=await supabase.from(table).select(col).in(col,ids).limit(5000);
-  if(error||!data) return null;
   const out:Record<string,number>={};
-  for(const r of data as any[]) out[r[col]]=(out[r[col]]??0)+1;
+  const results=await Promise.all(ids.map(async id=>{
+    const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq(col,id);
+    return {id,count:error?null:count??null};
+  }));
+  for(const r of results){ if(r.count===null) return null; out[r.id]=r.count; }
   return out;
+}
+async function fetchAllPaged(table:string, cols:string, col:string, ids:string[]){
+  const rows:any[]=[];
+  for(let offset=0;;offset+=1000){
+    const {data,error}=await supabase.from(table).select(cols).in(col,ids).order("id",{ascending:true}).range(offset,offset+999);
+    if(error||!data) return null;
+    rows.push(...data);
+    if(data.length<1000)break;
+  }
+  return rows;
 }
 monitorRouter.get("/workspaces", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
   const q=monitorSearchTerm(req.query.q); const today=lagosDayStart();
@@ -678,7 +695,7 @@ monitorRouter.get("/workspaces", requireAuth, requireMonitor("support"), asyncHa
   const storage=rows.reduce((sum,r)=>sum+Number(r.storage_used_bytes??0),0);
   res.json({total,new_today:newToday,storage_label:formatBytes(storage),workspaces:rows.map(r=>({
     id:r.id,name:r.name,slug:r.slug,plan:r.plan??"free",created_at:r.created_at,archived:!!r.deleted_at,
-    owner_email:owners?owners[r.owner_id]??null:null,storage_label:formatBytes(Number(r.storage_used_bytes??0)),
+    owner_email:owners?(isSupport(req)?maskEmail(owners[r.owner_id]):owners[r.owner_id]??null):null,storage_label:formatBytes(Number(r.storage_used_bytes??0)),
     members:members?members[r.id]??0:null,forms:forms?forms[r.id]??0:null,submissions:subs?subs[r.id]??0:null}))});
 }));
 for(const action of ["archive","restore"] as const){
@@ -704,6 +721,7 @@ monitorRouter.get("/submissions", requireAuth, requireMonitor("support"), asyncH
     supabase.from("workspaces").select("id,name").in("id",rows.map(r=>r.workspace_id)).then(r=>r.error?null:Object.fromEntries(((r.data??[]) as any[]).map(w=>[w.id,w.name]))),
   ]);
   res.json({total,new_today:newToday,completed,flagged,submissions:rows.map(r=>({...r,
+    ...(isSupport(req)?{submitter_name:maskName(r.submitter_name),submitter_email:maskEmail(r.submitter_email),submitter_registration_number:maskRegistration(r.submitter_registration_number)}:{}),
     form_title:forms?forms[r.form_id]??null:null,workspace_name:spaces?spaces[r.workspace_id]??null:null}))});
 }));
 for(const action of ["flag","unflag"] as const){
@@ -724,7 +742,7 @@ monitorRouter.get("/quizzes", requireAuth, requireMonitor("support"), asyncHandl
   const ids=rows.map(r=>r.id);
   const [attemptCounts,spaces,attemptRows]=await Promise.all([countsBy("quiz_attempts","quiz_id",ids),
     supabase.from("workspaces").select("id,name").in("id",rows.map(r=>r.workspace_id)).then(r=>r.error?null:Object.fromEntries(((r.data??[]) as any[]).map(w=>[w.id,w.name]))),
-    ids.length?supabase.from("quiz_attempts").select("quiz_id,score,total_marks,submitted_at").in("quiz_id",ids).limit(5000).then(r=>r.error?null:(r.data??[]) as any[]):Promise.resolve([])]);
+    ids.length?fetchAllPaged("quiz_attempts","quiz_id,score,total_marks,submitted_at","quiz_id",ids):Promise.resolve([])]);
   res.json({total,new_today:newToday,attempts_today:attemptsToday,quizzes:rows.map(r=>({
     ...r,workspace_name:spaces?spaces[r.workspace_id]??null:null,
     attempts:attemptCounts?attemptCounts[r.id]??0:null,
@@ -776,14 +794,18 @@ monitorRouter.post("/alerts/test", requireAuth, requireMonitor("owner"), asyncHa
 monitorRouter.get("/audit", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
   const q=monitorSearchTerm(req.query.q);
   const rows=await safeList("monitor_audit","id,actor_email,action,detail,created_at","created_at",q,["actor_email","action"]);
-  res.json({audit:rows});
+  res.json({audit:rows===null?null:rows.map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email),detail:redactEmails(r.detail)}:r)});
 }));
-monitorRouter.get("/audit/export", requireAuth, requireMonitor("support"), asyncHandler(async(_req,res)=>{
-  const {data,error}=await supabase.from("monitor_audit").select("created_at,actor_email,action,detail").order("created_at",{ascending:false}).limit(1000);
-  if(error) throw new AppError("Audit export is not available right now.",503);
-  const lines=((data??[]) as any[]).map(r=>[r.created_at,r.actor_email,r.action,JSON.stringify(r.detail??{})].map(csvCell).join(","));
+monitorRouter.get("/audit/export", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
   res.setHeader("Content-Type","text/csv"); res.setHeader("Content-Disposition","attachment; filename=submitiv-audit.csv");
-  res.send(["created_at,actor_email,action,detail",...lines].join("\n"));
+  res.write("created_at,actor_email,action,detail\n");
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from("monitor_audit").select("created_at,actor_email,action,detail").order("created_at",{ascending:false}).order("id",{ascending:true}).range(offset,offset+499);
+    if(error){res.destroy(new Error("Export failed"));return;}
+    for(const r of (data??[]) as any[]) res.write([r.created_at,isSupport(req)?maskEmail(r.actor_email):r.actor_email,r.action,JSON.stringify(isSupport(req)?redactEmails(r.detail??{}):(r.detail??{}))].map(csvCell).join(",")+"\n");
+    if(!data||data.length<500)break;
+  }
+  res.end();
 }));
 monitorRouter.get("/backup", requireAuth, requireMonitor("support"), asyncHandler(async(_req,res)=>{
   const tables=["owners","workspaces","forms","submissions","quizzes","quiz_attempts","error_events","monitor_audit"];
@@ -808,11 +830,11 @@ monitorRouter.post("/backup/record", requireAuth, requireMonitor("owner"), async
 
 // System settings: every role can view; only the owner can change
 // maintenance, feature toggles or the announcement. Every change is audited.
-monitorRouter.get("/settings", requireAuth, requireMonitor("support"), asyncHandler(async (_req,res)=>{
+monitorRouter.get("/settings", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
   const {settings,available}=await getSystemSettings();
   const {data:audit,error:auditError}=await supabase.from("monitor_audit")
     .select("actor_email,action,detail,created_at").order("created_at",{ascending:false}).limit(20);
-  res.json({settings,available,maintenance_active:isMaintenanceActive(settings),audit:auditError?null:(audit??[])});
+  res.json({settings,available,maintenance_active:isMaintenanceActive(settings),audit:auditError?null:(audit??[]).map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email),detail:redactEmails(r.detail)}:r)});
 }));
 const settingsBody=z.object({
   maintenance_enabled:z.boolean(),

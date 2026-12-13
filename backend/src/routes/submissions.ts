@@ -9,6 +9,7 @@ import { AppError } from "../middleware/errorHandler.js";
 import { assertFormIsOpen } from "../services/deadlineEngine.js";
 import { receiptLimiter, reviewLimiter, submissionLimiter, trackingLimiter } from "../middleware/rateLimiter.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
+import { isMissingTokenColumn, newSubmitterToken, submitterTokenMatches } from "../services/submitterToken.js";
 import { sendSubmissionConfirmation, sendOwnerNewSubmissionNotice } from "../services/email.js";
 import { prefEnabled } from "../services/settings.js";
 import { assertCanReviewSubmission, assertOwnerHasWorkspace, getOwnedSubmission } from "../services/authorization.js";
@@ -37,6 +38,12 @@ async function assertOwnerHasForm(ownerId: string, formId: string): Promise<void
 // these field types. Everything else (rich_text, file_upload, dropdown,
 // checkbox, date, custom, etc.) belongs to the "workspace" step and is
 // validated later, at finalize.
+/** Public mutations need the submitter token, not just the UUID. */
+function assertSubmitterToken(req: any, submission: any) {
+  const presented = req.headers["x-submitter-token"];
+  if (!submitterTokenMatches(submission?.submitter_token_hash, typeof presented === "string" ? presented : undefined))
+    throw new AppError("We could not find that submission.", 404);
+}
 const DANGEROUS_EXTS = new Set(["html","htm","svg","js","mjs","exe","bat","cmd","sh","php","jsp","asp","aspx"]);
 /** Public values may only target this form's fields, bounded scalar/array. */
 function cleanValues(values: Record<string, unknown>, fields: Array<{id:string}>) {
@@ -155,6 +162,8 @@ submissionsRouter.post(
     // a dedupe collision is the student's duplicate and stays a 409.
     let submission: any = null;
     let referenceNumber = "";
+    const submitterToken = newSubmitterToken();
+    let tokenStored = true;
     for (let attempt = 0; attempt < 5 && !submission; attempt++) {
       referenceNumber = generateReferenceNumber();
       const { data, error: subError } = await supabase
@@ -167,6 +176,7 @@ submissionsRouter.post(
           submitter_registration_number: registrationNumber,
           submitter_name: typeof submitterName === "string" ? submitterName : null,
           dedupe_key: dedupeKey,
+          ...(tokenStored ? { submitter_token_hash: submitterToken.hash } : {}),
           ip_address: req.ip,
           user_agent: req.headers["user-agent"],
         })
@@ -174,6 +184,8 @@ submissionsRouter.post(
         .single();
       if (!subError) {
         submission = data;
+      } else if (tokenStored && isMissingTokenColumn(subError)) {
+        tokenStored = false; attempt--; continue; // migration not applied yet
       } else if (subError.code === "23505" && /reference_number/.test(subError.message)) {
         continue;
       } else if (subError.code === "23505") {
@@ -202,6 +214,7 @@ submissionsRouter.post(
     res.status(201).json({
       submission_id: submission.id,
       reference_number: referenceNumber,
+      submitter_token: tokenStored ? submitterToken.raw : null,
       submitted_at: submission.submitted_at,
     });
   })
@@ -234,11 +247,12 @@ submissionsRouter.patch(
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, category, status, opens_at, closes_at, allow_late, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs)))"
+        "*, forms(title, category, status, opens_at, closes_at, allow_late, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs)))"
       )
       .eq("id", submissionId)
       .single();
     if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
+    assertSubmitterToken(req, submission);
 
     if (submission.status === "completed") {
       // Already finalized (e.g. a retried request) — return the same result
@@ -345,10 +359,11 @@ submissionsRouter.post(
 
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
-      .select("id, form_id, workspace_id, status, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)")
+      .select("*, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)")
       .eq("id", submissionId)
       .single();
     if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
+    assertSubmitterToken(req, submission);
 
     const form = (submission as any).forms;
     if ((submission as any).status === "completed") throw new AppError("This submission is already complete. Files can no longer be added.", 409);
@@ -435,11 +450,12 @@ submissionsRouter.post(
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)"
+        "*, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)"
       )
       .eq("id", submissionId)
       .single();
     if (error || !submission) throw new AppError("We could not find that submission.", 404);
+    assertSubmitterToken(req, submission);
 
     const form = (submission as any).forms;
     if ((submission as any).status === "completed") throw new AppError("This submission is already complete. Files can no longer be added.", 409);
@@ -728,85 +744,75 @@ submissionsRouter.get(
   })
 );
 
-/** GET /api/submissions/manage/export?form_id=...&format=csv */
+/** GET /api/submissions/manage/export?form_id=...&format=csv
+ *  Streamed in pages of 500 so a huge form never loads every submission
+ *  and answer into memory at once. */
 submissionsRouter.get(
   "/manage/export",
   requireAuth,
   asyncHandler(async (req, res) => {
     const formId = z.string().uuid().parse(req.query.form_id);
     await assertOwnerHasForm(req.owner!.id, formId);
-
     const { data: fields, error: fieldsError } = await supabase
-      .from("form_fields")
-      .select("id, label, position")
-      .eq("form_id", formId)
+      .from("form_fields").select("id, label, position").eq("form_id", formId)
       .order("position", { ascending: true });
     if (fieldsError) throw new AppError(fieldsError.message, 500);
-
-    const { data: submissions, error: subsError } = await supabase
-      .from("submissions")
-      .select("id, reference_number, submitter_email, submitter_name, submitted_at, status, submission_values(field_id, value_text, value_json)")
-      .eq("form_id", formId)
-      .order("submitted_at", { ascending: false });
-    if (subsError) throw new AppError(subsError.message, 500);
-
-    const header = ["Reference Number", "Name", "Email", "Status", "Submitted At", ...fields.map((f) => f.label)];
-    const csvRows = submissions.map((s) => {
-      const valueByField = new Map(s.submission_values.map((v: any) => [v.field_id, v.value_text ?? JSON.stringify(v.value_json)]));
-      return [
-        s.reference_number,
-        s.submitter_name ?? "",
-        s.submitter_email ?? "",
-        s.status,
-        new Date(s.submitted_at).toISOString(),
-        ...fields.map((f) => valueByField.get(f.id) ?? ""),
-      ];
-    });
-    // Phase 3E-0: neutralize spreadsheet formula injection in every cell
-    // (submitter-controlled names/values and owner-authored field labels).
-    const rows = neutralizeCsvRows([header, ...csvRows]);
-
-    const csv = stringify(rows);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="submissions-${formId}.csv"`);
-    res.send("\uFEFF" + csv);
+    const header = ["Reference Number", "Name", "Email", "Status", "Submitted At", ...(fields ?? []).map((f) => f.label)];
+    res.write("\uFEFF" + stringify(neutralizeCsvRows([header])));
+    const PAGE = 500;
+    for (let offset = 0; ; offset += PAGE) {
+      const { data: submissions, error } = await supabase
+        .from("submissions")
+        .select("id, reference_number, submitter_email, submitter_name, submitted_at, status, submission_values(field_id, value_text, value_json)")
+        .eq("form_id", formId).order("submitted_at", { ascending: false })
+        .order("id", { ascending: true }).range(offset, offset + PAGE - 1);
+      if (error) { res.destroy(new Error(error.message)); return; }
+      const rows = (submissions ?? []).map((sub: any) => {
+        const valueByField = new Map((sub.submission_values ?? []).map((v: any) => [v.field_id, v.value_text ?? JSON.stringify(v.value_json)]));
+        return [sub.reference_number, sub.submitter_name ?? "", sub.submitter_email ?? "", sub.status,
+          new Date(sub.submitted_at).toISOString(), ...(fields ?? []).map((f) => valueByField.get(f.id) ?? "")];
+      });
+      if (rows.length) res.write(stringify(neutralizeCsvRows(rows)));
+      if (!submissions || submissions.length < PAGE) break;
+    }
+    res.end();
   })
 );
 
-/** GET /api/submissions/manage/export-zip?form_id=... — bundles every uploaded file. */
+/** GET /api/submissions/manage/export-zip?form_id=... — bundles every uploaded
+ *  file, paging file rows (100 at a time) into the streaming archive. */
 submissionsRouter.get(
   "/manage/export-zip",
   requireAuth,
   asyncHandler(async (req, res) => {
     const formId = z.string().uuid().parse(req.query.form_id);
     await assertOwnerHasForm(req.owner!.id, formId);
-
-    const { data: files, error } = await supabase
-      .from("submission_files")
-      .select("storage_path, original_name, submission:submissions!inner(form_id, reference_number)")
-      .eq("submission.form_id", formId);
-    if (error) throw new AppError(error.message, 500);
-
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="submissions-${formId}-files.zip"`);
-
     const archive = archiver("zip", { zlib: { level: 9 } });
-    archive.on("error", (err) => {
-      console.error("[zip-export] archiver error:", err);
-      res.destroy(err);
-    });
+    archive.on("error", (err) => { console.error("[zip-export] archiver error:", err); res.destroy(err); });
     archive.pipe(res);
-
-    for (const file of files ?? []) {
-      try {
-        const buffer = await downloadFileBuffer(file.storage_path);
-        const ref = (file as any).submission?.reference_number ?? "unknown";
-        archive.append(buffer, { name: `${ref}/${file.original_name}` });
-      } catch (err) {
-        console.error("[zip-export] skipping unreadable file:", file.storage_path, err);
+    const PAGE = 100;
+    for (let offset = 0; ; offset += PAGE) {
+      const { data: files, error } = await supabase
+        .from("submission_files")
+        .select("storage_path, original_name, submission:submissions!inner(form_id, reference_number)")
+        .eq("submission.form_id", formId).order("storage_path", { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) { archive.destroy(); res.destroy(new Error(error.message)); return; }
+      for (const file of files ?? []) {
+        try {
+          const buffer = await downloadFileBuffer(file.storage_path);
+          const ref = (file as any).submission?.reference_number ?? "unknown";
+          archive.append(buffer, { name: `${ref}/${file.original_name}` });
+        } catch (err) {
+          console.error("[zip-export] skipping unreadable file:", file.storage_path, err);
+        }
       }
+      if (!files || files.length < PAGE) break;
     }
-
     await archive.finalize();
   })
 );
