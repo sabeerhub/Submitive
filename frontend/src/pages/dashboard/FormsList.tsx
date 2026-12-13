@@ -73,7 +73,7 @@ export default function FormsList() {
                   <p className="font-medium text-ink-900">{form.title}</p>
                   <p className="text-xs text-ink-400 flex items-center gap-1.5 mt-1">
                     <Clock size={14} />
-                    Closes {new Date(form.closes_at).toLocaleString()}
+                    {form.closes_at ? `Closes ${new Date(form.closes_at).toLocaleString()}` : "No deadline"}
                   </p>
                 </div>
                 <div className="flex items-center gap-4">

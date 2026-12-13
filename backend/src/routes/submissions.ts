@@ -63,7 +63,7 @@ submissionsRouter.post(
 
     const { data: form, error: formError } = await supabase
       .from("forms")
-      .select("id, workspace_id, title, status, opens_at, closes_at, duplicate_policy, identity_mode, form_fields(id, label, is_required, field_type)")
+      .select("id, workspace_id, title, category, status, opens_at, closes_at, allow_late, duplicate_policy, identity_mode, form_fields(id, label, is_required, field_type)")
       .eq("slug", body.form_slug)
       .single();
 
@@ -84,7 +84,7 @@ submissionsRouter.post(
     if (form.duplicate_policy !== "unlimited") {
       const targetType = form.duplicate_policy.replace("one_per_", "");
       const matchingField = form.form_fields.find((f) =>
-        targetType === "matric" ? f.field_type === "matric_number" : f.field_type.includes(targetType)
+        targetType === "matric" ? f.field_type === "matric_number" : targetType === "organization" ? f.field_type === "organization" : f.field_type.includes(targetType)
       );
       if (matchingField) {
         const raw = body.values[matchingField.id];
@@ -92,6 +92,9 @@ submissionsRouter.post(
       }
     }
 
+    if (form.duplicate_policy !== "unlimited" && !dedupeKey) {
+      throw new AppError("Enter your identity so we can check one submission per person.", 422);
+    }
     // Denormalize the submitter's name onto the row for fast receipt/dashboard
     // display, same pattern as submitter_email.
     const nameField = form.form_fields.find((f) => f.field_type === "full_name");
@@ -204,7 +207,7 @@ submissionsRouter.patch(
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, status, opens_at, closes_at, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs)))"
+        "id, form_id, workspace_id, status, completed_at, reference_number, submitter_email, forms(title, category, status, opens_at, closes_at, allow_late, form_fields(id, label, is_required, field_type), workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs)))"
       )
       .eq("id", submissionId)
       .single();
@@ -313,7 +316,7 @@ submissionsRouter.post(
 
     const { data: submission, error: subErr } = await supabase
       .from("submissions")
-      .select("id, form_id, workspace_id, forms(status, opens_at, closes_at, max_upload_size_mb, max_files, allowed_file_types)")
+      .select("id, form_id, workspace_id, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)")
       .eq("id", submissionId)
       .single();
     if (subErr || !submission) throw new AppError("We could not find that submission.", 404);
@@ -399,7 +402,7 @@ submissionsRouter.post(
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "id, form_id, workspace_id, forms(status, opens_at, closes_at, max_upload_size_mb, max_files, allowed_file_types)"
+        "id, form_id, workspace_id, forms(category, status, opens_at, closes_at, allow_late, max_upload_size_mb, max_files, allowed_file_types)"
       )
       .eq("id", submissionId)
       .single();

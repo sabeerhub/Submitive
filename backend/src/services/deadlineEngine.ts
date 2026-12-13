@@ -2,7 +2,9 @@ import { AppError } from "../middleware/errorHandler.js";
 
 export type FormWindow = {
   opens_at: string | null;
-  closes_at: string;
+  closes_at: string | null;
+  allow_late?: boolean | null;
+  category?: string | null;
   status: "draft" | "live" | "closed" | "archived";
 };
 
@@ -40,7 +42,7 @@ export function getDeadlineState(form: FormWindow, now: Date = new Date()): Dead
     return { isOpen: false, reason: "closed", msRemaining: null };
   }
 
-  const closesAt = new Date(form.closes_at).getTime();
+  const closesAt = form.closes_at ? new Date(form.closes_at).getTime() : null;
   const opensAt = form.opens_at ? new Date(form.opens_at).getTime() : null;
   const nowMs = now.getTime();
 
@@ -48,11 +50,16 @@ export function getDeadlineState(form: FormWindow, now: Date = new Date()): Dead
     return { isOpen: false, reason: "not_yet_open", msRemaining: opensAt - nowMs };
   }
 
-  if (nowMs >= closesAt) {
+  if (closesAt !== null && nowMs >= closesAt) {
+    // Assignment is hard timeout: link unavailable, no late mark (Sabeer).
+    // Other categories may allow late only when creator turned it on.
+    if (form.allow_late && form.category !== "assignment") {
+      return { isOpen: true, msRemaining: 0 };
+    }
     return { isOpen: false, reason: "deadline_passed", msRemaining: 0 };
   }
 
-  return { isOpen: true, msRemaining: closesAt - nowMs };
+  return { isOpen: true, msRemaining: closesAt === null ? null : closesAt - nowMs };
 }
 
 /**
@@ -70,7 +77,7 @@ export function assertFormIsOpen(form: FormWindow) {
         : state.reason === "draft"
           ? "This submission is not published yet."
           : state.reason === "deadline_passed"
-            ? "The deadline has passed, so this submission is closed. Late submissions are not accepted."
+            ? "Timeout. The deadline has passed and this link is no longer available."
             : "This submission is closed, so nothing more can be sent.";
     throw new AppError(message, 403);
   }

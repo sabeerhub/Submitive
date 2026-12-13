@@ -13,7 +13,7 @@ export interface FlyerFormInput {
   course_title?: string | null;
   description?: string | null;
   instructions?: string | null;
-  closes_at: string;
+  closes_at: string | null;
   timezone?: string | null;
   slug: string;
   /** "submission" (default, /s/:slug) or "quiz" (Quizy, /quiz/:slug). */
@@ -66,7 +66,7 @@ export function shapeFlyerData(form: FlyerFormInput, origin: string): FlyerData 
   const question = truncate(form.detail || form.instructions || form.description || form.title, QUESTION_MAX);
   const url = `${origin.replace(/\/$/, "")}/${kind === "quiz" ? "quiz" : "s"}/${form.slug}`;
   const shortLink = url.replace(/^https?:\/\//, "");
-  const deadlineLabel = formatDeadline(form.closes_at, form.timezone);
+  const deadlineLabel = form.closes_at ? formatDeadline(form.closes_at, form.timezone) : "No deadline";
   const shareText =
     kind === "quiz"
       ? `${courseCode} — ${courseTitle}\nQuizy: ${form.title}\n${question}\nStart here (registration number only): ${url}`
