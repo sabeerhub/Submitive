@@ -15,6 +15,7 @@ import { Badge } from "../components/ui/Badge.js";
 import { Wordmark } from "../components/ui/Wordmark.js";
 import { TextField } from "../components/ui/TextField.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
+import { GlassSwitch } from "../components/ui/GlassSwitch.js";
 import { api } from "../lib/api.js";
 import { useToast } from "../contexts/ToastContext.js";
 import { monitorPageFromPath, monitorPathForPage, type MonitorPageId } from "../lib/monitorNav.js";
@@ -213,13 +214,12 @@ function Toggle({ label, help, checked, disabled, onChange }: {
         <p className="text-sm font-medium text-ink-900">{label}</p>
         <p className="mt-0.5 text-xs leading-4 text-ink-400">{help}</p>
       </div>
-      <button
-        type="button" role="switch" aria-checked={checked} aria-label={label}
-        disabled={disabled} onClick={() => onChange(!checked)}
-        className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-primary-600" : "bg-stone-200"}`}
-      >
-        <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? "left-[24px]" : "left-1"}`} />
-      </button>
+      <GlassSwitch
+        label={label}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }
