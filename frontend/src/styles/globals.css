@@ -24,8 +24,11 @@
 
   /* Tabular numerals wherever timestamps, countdowns, and reference numbers
      appear — a quiet signature of the "ledger" identity: numbers line up. */
-  /* Standard touch targets: no control under 44px tall. */
-  button, input, select, textarea {
+  /* Standard touch targets: no control under 44px tall.
+     Glisse switch exempt: its geometry is fixed 60x25px and its ::before
+     extends the hit area to 44px; min-height here stretched it to 60x44
+     (not the Sparks/Apple look). */
+  button:not(.lg-switch), input, select, textarea {
     min-height: 44px;
   }
   input[type="checkbox"], input[type="radio"], input[type="file"] {
