@@ -51,7 +51,7 @@ cronRouter.post(
 
     const { data: forms, error } = await supabase
       .from("forms")
-      .select("id, title, closes_at, workspace:workspaces(name, owner:owners(email, notification_prefs))")
+      .select("id, title, closes_at, workspace:workspaces(name, owner:owners!owner_id(email, notification_prefs))")
       .eq("status", "live")
       .is("reminder_sent_at", null)
       .lte("closes_at", windowEnd.toISOString())
