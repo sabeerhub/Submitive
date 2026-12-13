@@ -10,6 +10,8 @@ import { formsRouter } from "./routes/forms.js";
 import { submissionsRouter } from "./routes/submissions.js";
 import { cronRouter } from "./routes/cron.js";
 import { quizRouter } from "./routes/quiz.js";
+import { monitorRouter } from "./routes/monitor.js";
+import { noteRequest } from "./services/errorEvents.js";
 
 const app = express();
 
@@ -28,6 +30,11 @@ app.use(
   })
 );
 app.use(express.json({ limit: "1mb" })); // small body limit; file bytes never pass through JSON body
+app.use((req, res, next) => {
+  const started = Date.now();
+  res.on("finish", () => noteRequest(Date.now() - started, res.statusCode));
+  next();
+});
 app.use(apiLimiter);
 
 // Force HTTPS in production (behind a proxy that terminates TLS, e.g. Render/Vercel).
@@ -47,6 +54,7 @@ app.use("/api/forms", formsRouter);
 app.use("/api/submissions", submissionsRouter);
 app.use("/api/cron", cronRouter);
 app.use("/api/quiz", quizRouter);
+app.use("/api/monitor", monitorRouter);
 
 // 404 for unmatched API routes
 app.use("/api", (_req, res) => res.status(404).json({ error: "We could not find that." }));

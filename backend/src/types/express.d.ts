@@ -11,6 +11,8 @@ declare global {
         email: string;
       };
       /** Set by requireFirebaseAuth — decoded Firebase claims, pre-provisioning. */
+      /** Set by Monitor RBAC gate after role resolution. */
+      monitorRole?: "owner" | "admin" | "support";
       firebaseUser?: {
         uid: string;
         email: string;

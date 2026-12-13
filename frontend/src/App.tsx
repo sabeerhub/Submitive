@@ -24,6 +24,7 @@ import InviteAccept from "./pages/InviteAccept.js";
 import FormSubmissions from "./pages/dashboard/FormSubmissions.js";
 import SubmissionDetail from "./pages/dashboard/SubmissionDetail.js";
 import NotFound from "./pages/NotFound.js";
+import Monitor from "./pages/Monitor.js";
 import { ProtectedRoute } from "./components/ProtectedRoute.js";
 
 
@@ -44,9 +45,10 @@ const ROUTE_TITLES: Array<[RegExp, string]> = [
   [/^\/workspaces/, "Your workspaces — Submitiv"],
   [/^\/onboarding/, "Name your workspace — Submitiv"],
   [/^\/invite\//, "Workspace invitation — Submitiv"],
+  [/^\/monitor/, "Monitor — Submitiv"],
 ];
 
-const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding"];
+const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding", "/monitor"];
 
 export default function App() {
   const online = useOnline();
@@ -124,6 +126,9 @@ export default function App() {
       {/* Submission Builder */}
       <Route path="/forms/new" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
       <Route path="/forms/:id/edit" element={<ProtectedRoute><FormBuilder /></ProtectedRoute>} />
+
+      {/* Monitor: separate dashboard, backend RBAC owner/admin/support */}
+      <Route path="/monitor" element={<ProtectedRoute requireWorkspace={false}><Monitor /></ProtectedRoute>} />
 
       <Route path="*" element={<NotFound />} />
     </Routes>
