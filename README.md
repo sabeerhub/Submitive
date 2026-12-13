@@ -11,8 +11,13 @@ and the **server** — not the phone clock — enforces the deadline. With
 class quiz.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-160%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-188%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
+
+**Live:** [submitive.vercel.app](https://submitive.vercel.app) · **API health:** [submitiv-backend.onrender.com/health](https://submitiv-backend.onrender.com/health)
+
+Deployed and reachable. Full real-user proof on a lecturer's phone is still
+the next gate — see honest status below.
 
 </div>
 
@@ -50,6 +55,31 @@ Submitiv is not a generic form builder and not an LMS. It does one workflow
 exceptionally well: collecting, verifying, managing, and reviewing work under
 a deadline — assignments, project reviews, organisation documents, recruitment
 applications, NGO and event entries — plus Quizy for class quizzes.
+
+## Creating a submission — categories, ready fields
+
+Creating is a calm step flow: **Category → Basics → Fields → Rules → Preview**.
+The category is one clean dropdown, not scattered cards. Choose a category and
+Submitiv fills ready fields; edit, add, remove, reorder, or mark any field
+required. Preview shows exactly what the submitter sees before publishing,
+with a publish checklist and autosaved draft.
+
+| Category | Ready fields filled for you |
+|---|---|
+| Assignment | Full name, registration number, email, assignment file |
+| Project review | Full name, email, project title, project link, project file, description |
+| Job application | Full name, email, phone, position, CV file, cover letter |
+| Grant or funding | Organisation, contact name, email, phone, proposal file, amount |
+| Event registration | Full name, email, phone, ticket type, payment proof (optional) |
+| Customer request | Full name, email, phone, request type, message, attachment (optional) |
+| General submission | Full name, email, title, message, file (optional) |
+
+Rules have sensible starting defaults per category and the creator can change
+them — with one locked exception. **Assignment: deadline required, one
+submission per registration number, and after the deadline the link is simply
+not available — timeout.** No late mark, no late acceptance, server-enforced
+even against direct API calls. Other categories may have an optional deadline,
+allow late submission, or allow many submissions, as their work requires.
 
 ## Who it is for
 
@@ -91,15 +121,40 @@ flowchart LR
   PDF/image preview, authorized original-file download
 - **Private files** — private storage, short-lived signed URLs, no internal
   storage paths exposed
-- **Quizy** — lecturer uploads up to 5 slide files (PDF/PPTX) or pastes
-  lecture text, AI drafts MCQ + True/False questions (difficulty mix, equal
-  marks), lecturer approves every question; students answer by registration
+- **Quizy** — a step flow in the lecturer's own words: add text or upload
+  up to 5 slide files (PDF/PPTX), answer *"How many questions do you
+  want?"*, then minutes, course title and course code (optional), create
+  the draft, review, publish. AI drafts MCQ + True/False questions
+  (difficulty mix, equal marks) with a second AI provider as automatic
+  backup, and the lecturer approves every question, answer and explanation
+  before anything goes live; manual and paste-your-questions paths always
+  work, even with no AI key; students answer by registration
   number only, one attempt, server timer, autosave, instant score, printable
   revision sheet after the quiz closes. **Every student's paper is shuffled**
   — question order and options (MCQ and True/False) are randomised per
   attempt on the server, the answer key never leaves the server, and grading
   maps each student's displayed positions back to the key
-- **Team management** — invite members
+- **File viewer in review** — read the submission where you grade it, no
+  download-and-come-back: PDF inline with page navigation and zoom, images,
+  text/CSV, and honest labelled text preview for Word/PowerPoint (formatting
+  not shown, original one tap away). Grading, comments and correction sit
+  beside the viewer on desktop; mobile opens a bottom sheet. Files stay
+  private behind short-lived signed URLs, refreshed automatically
+- **Share flyer** — publish gives one link plus a printable flyer with course
+  code, course title, question/instructions and a QR code to the submission
+  page; share by WhatsApp, Web Share, download PNG, or copy link
+- **Team roles and invites** — Owner (full power), Admin (review, publish,
+  invite), Member (view and review only; cannot delete the workspace or
+  remove people). Email-link invites with hashed tokens and 7-day expiry,
+  in-app invite card, accept/decline page, role badge in the workspace
+  switcher. Roles are enforced on the server, not just hidden in the UI
+- **Settings** — real Profile, Workspace, Notifications, Security and Danger
+  zone pages. Every control works or honestly explains why it cannot.
+  Notification toggles are Glisse Liquid Glass switches in white and
+  Submitiv Red, exact Apple geometry, and preferences are enforced at real
+  send time
+- **Premium workspace switcher** — switch organisations in one tap, current
+  workspace and role always clear
 - **Exports** — CSV/ZIP with spreadsheet formula-injection protection
 
 ## Security model
@@ -159,28 +214,39 @@ otherwise.
 
 | Area | Status |
 |---|---|
-| Core submission flow, references, receipts | Built |
-| Submission management, preview, download | Built |
-| Security audit + Phase 3E-0 fixes | Done, tested |
-| Lecturer review workflow (Phase 3E-1) | Built on `phase-3e1-review` branch |
-| Automated tests | 160 passing (115 backend, 45 frontend) |
-| Live staging verification | Next gate — not yet run |
-| Public deployment + custom domain | Planned after staging proof |
-| Secure submitter tracking + grading | Built on `phase-3e1-review` branch |
+| Core submission flow, references, receipts | Built, deployed |
+| Category dropdown, ready fields, assignment timeout | Built, merged, migration applied live |
+| File viewer with grading beside it | Built, merged; real-file phone proof owed |
+| Lecturer review, tracking, grading | Built, deployed |
+| Share flyer with QR | Built, deployed |
+| Team roles and invites | Built, merged; live invite proof owed |
+| Settings with Glisse toggles | Built, merged; phone proof owed |
+| Quizy step flow, shuffle, server timer | Built, merged, database repaired live; real class-quiz proof owed |
+| Automated tests | 188 passing (132 backend, 56 frontend), verified 2026-12-13 |
+| Live deployment | Frontend and API reachable (links above) |
+| Real lecturer pilot | Next gate — one lecturer, one assignment, measured |
+| Custom domain | Planned; Nigerian mobile-data proof without VPN required |
 | Corrections / resubmission | Roadmap |
-| Quizy (AI-drafted, lecturer-approved) | Built on `phase-3e1-review` branch; migration + AI key needed live |
 
-## Roadmap
+## Roadmap — global standard, in order
 
-1. **Prove it live** — staging verification: real submission, deadline
-   rejection, cross-organization block, private download, email delivery
-2. **Pilot** — one lecturer, one real assignment, measured results
-3. **Corrections** — students fix submissions under clear rules after a
-   needs-correction decision
-4. **Exports, admin, hardening** — safe exports, platform admin, monitoring,
-   backups with tested restore
-5. **Quizy live proof** — apply the quiz migration, set the AI key, run one
-   real class quiz and measure it
+1. **Prove it with real people** — one lecturer pilot, one real assignment
+   and one real Quizy class quiz, measured: completion, failures, disputes,
+   time saved
+2. **Trust basics** — privacy consent, accessibility (screen reader,
+   keyboard, large text, cheap Android), audit history, CSV/PDF export,
+   backup with tested restore
+3. **Corrections** — students fix work under clear rules after a
+   needs-correction decision, with old and new files compared in the viewer
+4. **Page comments and rubric grading** — comment on the exact page,
+   marks per part with automatic total, fast next/previous marking
+5. **Custom domain** — public home that opens on Nigerian mobile data
+   without VPN, then organisation branding
+6. **Languages** — English first, Hausa and French after pilot proof
+7. **Scale honestly** — monitoring, rate-limit and file-safety hardening,
+   analytics that match the real submission list
+
+No charging before repeat use. No fake metrics, ever.
 
 ## Run locally
 
