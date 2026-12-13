@@ -12,6 +12,9 @@ export interface SystemSettings {
   announcement_text: string;
   updated_by: string | null;
   updated_at: string | null;
+  alert_email_enabled: boolean;
+  alert_error_threshold: number;
+  alert_failed_login_threshold: number;
 }
 
 export const DEFAULT_SETTINGS: SystemSettings = {
@@ -26,6 +29,9 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   announcement_text: "",
   updated_by: null,
   updated_at: null,
+  alert_email_enabled: true,
+  alert_error_threshold: 5,
+  alert_failed_login_threshold: 10,
 };
 
 export function normalizeSettings(row: Record<string, unknown> | null | undefined): SystemSettings {
@@ -45,6 +51,9 @@ export function normalizeSettings(row: Record<string, unknown> | null | undefine
     announcement_text: typeof row.announcement_text === "string" ? row.announcement_text : "",
     updated_by: typeof row.updated_by === "string" ? row.updated_by : null,
     updated_at: stamp(row.updated_at),
+    alert_email_enabled: bool(row.alert_email_enabled, true),
+    alert_error_threshold: typeof row.alert_error_threshold === "number" ? row.alert_error_threshold : 5,
+    alert_failed_login_threshold: typeof row.alert_failed_login_threshold === "number" ? row.alert_failed_login_threshold : 10,
   };
 }
 

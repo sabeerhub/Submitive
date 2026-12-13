@@ -11,7 +11,7 @@ and the **server** — not the phone clock — enforces the deadline. With
 class quiz.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-226%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-233%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 **Live:** [submitive.vercel.app](https://submitive.vercel.app) · **API health:** [submitiv-backend.onrender.com/health](https://submitiv-backend.onrender.com/health)
@@ -161,8 +161,13 @@ flowchart LR
   Admin resolves errors, Support view/search/export/notes; owner access
   configured server-side only). Premium side navigation on desktop and a
   side drawer on mobile (no bottom nav); every item is its own page:
-  Overview (KPIs, analytics chart and live activity), Users, Health, Errors, Security, Usage,
-  System, Notes, Access and Settings. Users shows real total/new counts and a
+  Overview (KPIs, analytics chart and live activity), Users, Workspaces,
+  Submissions, Quizy, Alerts, Audit, Backup, Health, Errors, Security, Usage,
+  System, Notes, Access and Settings. Workspaces/Submissions/Quizy show real
+  system-wide lists with audited owner/admin actions; Alerts uses real error
+  and login counts with owner thresholds and test email; Audit is searchable
+  and exportable; Backup shows live record counts and owner-recorded checks
+  only, never invented provider status. Users shows real total/new counts and a
   searchable recent-users list with workspace counts — never passwords.
   Settings is owner-only control: maintenance mode (immediate or scheduled
   window, custom message, premium public maintenance page, owner login
@@ -245,7 +250,7 @@ otherwise.
 | Settings with Glisse toggles | Built, merged; phone proof owed |
 | Quizy step flow, shuffle, server timer | Built, merged, database repaired live; real class-quiz proof owed |
 | Monitor dashboard with RBAC | Built, merged; migration apply + owner phone proof owed |
-| Automated tests | 226 passing (167 backend, 59 frontend), verified 2026-12-13 |
+| Automated tests | 233 passing (174 backend, 59 frontend), verified 2026-12-13 |
 | Live deployment | Frontend and API reachable (links above) |
 | Real lecturer pilot | Next gate — one lecturer, one assignment, measured |
 | Custom domain | Planned; Nigerian mobile-data proof without VPN required |

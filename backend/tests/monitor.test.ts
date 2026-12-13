@@ -195,3 +195,23 @@ describe("premium monitor helpers", () => {
     expect(sql).toContain("enable row level security");
   });
 });
+
+import { averageScore, evaluateAlerts } from "../src/services/monitorPages.js";
+describe("owner monitor pages", () => {
+  it("alerts only from real counts crossing thresholds", () => {
+    const alerts = evaluateAlerts({ unresolvedErrors: 6, failedLoginsToday: null, rateLimitsToday: 0, maintenanceActive: false, errorThreshold: 5, failedLoginThreshold: 10 });
+    expect(alerts[0].level).toBe("critical");
+    expect(evaluateAlerts({ unresolvedErrors: null, failedLoginsToday: null, rateLimitsToday: null, maintenanceActive: false, errorThreshold: 5, failedLoginThreshold: 10 })[0].title).toBe("No active alerts");
+  });
+  it("average quiz score ignores unsubmitted or invalid rows", () => {
+    expect(averageScore([{score:8,total_marks:10},{score:null,total_marks:10},{score:5,total_marks:0}])).toBe(80);
+    expect(averageScore([])).toBeNull();
+  });
+  it("monitor pages migration is additive with RLS", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const sql = readFileSync(join(here, "../../database/migrations/20261213_monitor_pages.sql"), "utf8").toLowerCase();
+    expect(sql).toContain("create table if not exists public.backup_records");
+    expect(sql).toContain("alert_error_threshold");
+    expect(sql).toContain("enable row level security");
+  });
+});

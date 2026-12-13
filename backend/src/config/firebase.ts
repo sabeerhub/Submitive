@@ -45,3 +45,26 @@ export async function generatePasswordResetLink(email: string): Promise<string> 
   const auth = getAuth(getFirebaseApp());
   return auth.generatePasswordResetLink(email);
 }
+
+/** Monitor user management (Firebase Admin). Never returns password data. */
+export async function getFirebaseUser(uid: string) {
+  const u = await getAuth(getFirebaseApp()).getUser(uid);
+  return {
+    disabled: u.disabled,
+    emailVerified: u.emailVerified,
+    lastSignInAt: u.metadata.lastSignInTime ?? null,
+    createdAt: u.metadata.creationTime ?? null,
+    providers: u.providerData.map((p) => p.providerId),
+  };
+}
+export async function setFirebaseUserDisabled(uid: string, disabled: boolean) {
+  const auth = getAuth(getFirebaseApp());
+  await auth.updateUser(uid, { disabled });
+  if (disabled) await auth.revokeRefreshTokens(uid).catch(() => undefined);
+}
+export async function setFirebaseEmailVerified(uid: string) {
+  await getAuth(getFirebaseApp()).updateUser(uid, { emailVerified: true });
+}
+export async function deleteFirebaseUser(uid: string) {
+  await getAuth(getFirebaseApp()).deleteUser(uid);
+}
