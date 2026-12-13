@@ -7,13 +7,16 @@ import { AppError } from "../middleware/errorHandler.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requestMetrics } from "../services/errorEvents.js";
 import {
+  bucketMonitorSeries,
   formatBytes,
   isMonitorRole,
   lagosDayStart,
   monitorOwnerEmails,
+  monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
   type MonitorRole,
+  type MonitorSeriesDays,
 } from "../services/monitor.js";
 
 export const monitorRouter = Router();
@@ -75,6 +78,44 @@ async function countEvents(kind: string, since?: Date): Promise<number | null> {
     const { count, error } = await query;
     if (error) return null;
     return count ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch every timestamp in a chart window, paging past PostgREST's row cap.
+ * Returns null when the source cannot be read, so charts can say
+ * "Unavailable" instead of drawing invented zeros.
+ */
+async function fetchTimestamps(
+  table: string,
+  column: string,
+  start: Date,
+  end: Date,
+  kinds?: string[]
+): Promise<string[] | null> {
+  const pageSize = 1000;
+  const values: string[] = [];
+  try {
+    for (let offset = 0; ; offset += pageSize) {
+      let query = supabase
+        .from(table)
+        .select(column)
+        .gte(column, start.toISOString())
+        .lt(column, end.toISOString())
+        .order(column, { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (kinds) query = query.in("kind", kinds);
+      const { data, error } = await query;
+      if (error || !data) return null;
+      for (const row of data as unknown as Array<Record<string, unknown>>) {
+        const value = row[column];
+        if (typeof value === "string") values.push(value);
+      }
+      if (data.length < pageSize) break;
+    }
+    return values;
   } catch {
     return null;
   }
@@ -238,6 +279,41 @@ monitorRouter.get(
         node: process.version,
         ...metrics,
       },
+    });
+  })
+);
+
+monitorRouter.get(
+  "/timeseries",
+  requireAuth,
+  requireMonitor("support"),
+  asyncHandler(async (req, res) => {
+    const days = z
+      .enum(["7", "30"])
+      .default("30")
+      .transform((value) => Number(value) as MonitorSeriesDays)
+      .parse(req.query.days);
+    const now = new Date();
+    const { start, end } = monitorSeriesRange(days, now);
+    const [submissions, quizzes, errors] = await Promise.all([
+      fetchTimestamps("submissions", "submitted_at", start, end),
+      fetchTimestamps("quizzes", "created_at", start, end),
+      fetchTimestamps("error_events", "created_at", start, end, [
+        "server_error",
+        "ai_failure",
+      ]),
+    ]);
+
+    res.json({
+      days,
+      timezone: "Africa/Lagos",
+      generated_at: now.toISOString(),
+      unavailable: {
+        submissions: submissions === null,
+        quizzes: quizzes === null,
+        errors: errors === null,
+      },
+      series: bucketMonitorSeries(days, { submissions, quizzes, errors }, now),
     });
   })
 );
