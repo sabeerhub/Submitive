@@ -135,42 +135,42 @@ export default function FormBuilder(){
    </ol>
    {autosaved&&!isEditing&&<p className="text-xs text-ink-400 -mt-3">Draft autosaved on this device.</p>}
 
-   {step===1&&<div className="max-w-xl mx-auto w-full">
-     <h2 className="font-medium text-ink-900">What are you collecting?</h2>
-     <p className="text-sm text-ink-600 mt-1">Choose one. Ready fields will fill, you can edit the details after.</p>
+   {step===1&&<Card className="max-w-xl mx-auto w-full p-5 sm:p-6">
+     <h2 className="text-xl leading-7 font-medium text-ink-900">What are you collecting?</h2>
+     <p className="text-sm leading-5 text-ink-600 mt-1.5">Choose one. Ready fields will fill, you can edit the details after.</p>
      <div className="relative mt-5" ref={categoryRef}>
       <span className={labelClass} id="category-label">Category</span>
       {(()=>{const Icon=CATEGORY_ICONS[d.category];return(
       <button type="button" aria-labelledby="category-label" aria-haspopup="listbox" aria-expanded={categoryOpen}
        onClick={()=>setCategoryOpen(o=>!o)}
-       className={`mt-1.5 w-full flex items-center gap-3.5 px-4 min-h-[60px] text-left bg-white border rounded-control transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 ${categoryOpen?"border-primary-600":"border-stone-200 hover:border-stone-300"}`}>
-       <span className="h-9 w-9 shrink-0 rounded-control bg-primary-600 text-white flex items-center justify-center"><Icon size={18}/></span>
+       className={`mt-2 w-full flex items-center gap-3 px-4 min-h-[56px] py-2 text-left bg-white border rounded-control transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 ${categoryOpen?"border-primary-600":"border-stone-200 hover:border-stone-300"}`}>
+       <span className="h-8 w-8 shrink-0 rounded-control bg-primary-600 text-white flex items-center justify-center"><Icon size={16}/></span>
        <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-medium text-ink-900 leading-tight">{preset.name}</span>
-        <span className="block text-[13px] text-ink-400 truncate mt-0.5">{preset.help}</span>
+        <span className="block text-[15px] leading-5 font-medium text-ink-900">{preset.name}</span>
+        <span className="block text-[13px] leading-4 text-ink-400 truncate">{preset.help}</span>
        </span>
-       <ChevronDown size={18} className={`shrink-0 text-ink-400 transition-transform ${categoryOpen?"rotate-180":""}`}/>
+       <ChevronDown size={16} className={`shrink-0 text-ink-400 transition-transform ${categoryOpen?"rotate-180":""}`}/>
       </button>);})()}
-      {categoryOpen&&<div role="listbox" aria-label="Category" className="absolute z-20 left-0 right-0 mt-2 bg-white border border-stone-200 rounded-card shadow-md overflow-hidden">
-       <div className="divide-y divide-stone-100 max-h-[460px] overflow-y-auto">
+      {categoryOpen&&<div role="listbox" aria-label="Category" className="absolute z-20 left-0 right-0 w-full mt-2 p-1.5 bg-white border border-stone-200 rounded-card shadow-md">
+       <div className="flex flex-col gap-0.5 max-h-[420px] overflow-y-auto">
        {CATEGORIES.map(c=>{const Icon=CATEGORY_ICONS[c.id];const selected=d.category===c.id;return(
         <button key={c.id} type="button" role="option" aria-selected={selected}
          onClick={()=>{chooseCategory(c.id);setCategoryOpen(false);}}
-         className={`w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[56px] text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${selected?"bg-primary-50/60":"bg-white hover:bg-stone-50 active:bg-stone-100"}`}>
-         <span className={`h-9 w-9 shrink-0 rounded-control flex items-center justify-center ${selected?"bg-primary-600 text-white":"bg-stone-100 text-ink-600"}`}><Icon size={18}/></span>
+         className={`w-full flex items-center gap-3 px-3 py-2 min-h-[52px] rounded-control text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${selected?"bg-primary-50":"bg-white hover:bg-stone-50 active:bg-stone-100"}`}>
+         <span className={`h-8 w-8 shrink-0 rounded-control flex items-center justify-center ${selected?"bg-primary-600 text-white":"bg-stone-100 text-ink-600"}`}><Icon size={16}/></span>
          <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-medium text-ink-900 leading-tight">{c.name}</span>
-          <span className="block text-[13px] text-ink-400 truncate mt-0.5">{c.help}</span>
+          <span className="block text-[15px] leading-5 font-medium text-ink-900">{c.name}</span>
+          <span className="block text-[13px] leading-4 text-ink-400 truncate">{c.help}</span>
          </span>
-         {selected&&<span className="h-[22px] w-[22px] shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center"><Check size={13} strokeWidth={3}/></span>}
+         {selected&&<span className="h-5 w-5 shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center"><Check size={12} strokeWidth={3}/></span>}
         </button>);})}
        </div>
       </div>}
      </div>
-     <p className="mt-3 text-xs text-ink-400">
+     <p className="mt-4 text-xs leading-5 text-ink-400">
       {preset.name} fills: {preset.fields.map(f=>f.label).join(" · ")}. Edit anything in the next steps.
      </p>
-    </div>}
+    </Card>}
 
    {step===2&&<Card><h2 className="font-medium text-ink-900 mb-4">Basics</h2>
      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
