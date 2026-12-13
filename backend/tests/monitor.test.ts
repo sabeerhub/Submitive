@@ -17,15 +17,17 @@ import {
 import { sanitizeMessage } from "../src/services/errorEvents.js";
 
 describe("monitor RBAC", () => {
-  it("founding owner email always resolves to owner, case-insensitive", () => {
-    expect(resolveMonitorRole("SabeerVerse@gmail.com", null, {})).toBe("owner");
-    expect(resolveMonitorRole("sabeerverse@gmail.com", "support", {})).toBe("owner");
+  it("env-configured owner email resolves to owner, case-insensitive", () => {
+    const env = { MONITOR_OWNER_EMAILS: "owner@example.com" };
+    expect(resolveMonitorRole("Owner@Example.com", null, env)).toBe("owner");
+    expect(resolveMonitorRole("owner@example.com", "support", env)).toBe("owner");
   });
 
-  it("env owner list overrides the default", () => {
+  it("no env owner list means no default owner", () => {
+    expect(resolveMonitorRole("owner@example.com", null, {})).toBeNull();
     const env = { MONITOR_OWNER_EMAILS: "boss@example.com, two@example.com" };
     expect(resolveMonitorRole("two@example.com", null, env)).toBe("owner");
-    expect(resolveMonitorRole("mustaphaabdulsalam1666@gmail.com", null, env)).toBeNull();
+    expect(resolveMonitorRole("other@example.com", null, env)).toBeNull();
   });
 
   it("table roles resolve, strangers and bad values are denied", () => {

@@ -11,16 +11,16 @@ export function roleAtLeast(role: MonitorRole | null, minimum: MonitorRole): boo
 }
 
 /**
- * Founding owner emails that always have Monitor owner access, even before
- * the monitor_roles migration is applied. Override/extend on the server
- * with MONITOR_OWNER_EMAILS (comma separated). Never sent to the client.
+ * Owner emails with Monitor owner access, configured only on the server
+ * with MONITOR_OWNER_EMAILS (comma separated). No default: when the env
+ * var is unset, nobody gets owner access this way. Never sent to client.
  */
 export function monitorOwnerEmails(env: NodeJS.ProcessEnv = process.env): string[] {
   const fromEnv = (env.MONITOR_OWNER_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return fromEnv.length > 0 ? fromEnv : ["sabeerverse@gmail.com"];
+  return fromEnv;
 }
 
 export function resolveMonitorRole(

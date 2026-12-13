@@ -154,8 +154,8 @@ flowchart LR
   Submitiv Red, exact Apple geometry, and preferences are enforced at real
   send time
 - **Monitor dashboard** — separate `/monitor` route with backend RBAC
-  (Owner full control, Admin resolves errors, Support view only; founding
-  owner email always in), premium side navigation on desktop and top +
+  (Owner full control, Admin resolves errors, Support view only; owner
+  access configured server-side only), premium side navigation on desktop and top +
   bottom navigation on mobile. Health cards (frontend, backend, database),
   today and all-time real counts, and a 7/30-day analytics chart of real
   submissions, quizzes created and errors by Nigeria calendar day. Last

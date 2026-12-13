@@ -2,9 +2,8 @@
 -- error_events captures server errors + security events + AI usage so the
 -- Monitor dashboard shows real failures, never invented numbers.
 -- monitor_roles is the RBAC table: owner / admin / support.
--- The founding owner email also works via MONITOR_OWNER_EMAILS env on the
--- backend, so Monitor opens before this migration is applied; everyone
--- else needs a row here.
+-- Owner access is configured only via MONITOR_OWNER_EMAILS env on the
+-- backend (no default in code); everyone else needs a row here.
 
 create table if not exists public.error_events (
   id uuid primary key default gen_random_uuid(),

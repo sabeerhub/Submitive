@@ -25,8 +25,8 @@ import {
 export const monitorRouter = Router();
 
 /**
- * RBAC gate for every Monitor route. The founding owner email always has
- * access; everyone else needs a monitor_roles row (owner/admin/support).
+ * RBAC gate for every Monitor route. Owner access comes only from the
+ * server env list; everyone else needs a monitor_roles row.
  * Enforced here on the backend — hiding the page in the UI is not security.
  */
 function requireMonitor(minimum: MonitorRole = "support") {
