@@ -251,6 +251,39 @@ describe("Team + Quizy migration RLS repair contract", () => {
     expect(repairSql).toContain("notify pgrst, 'reload schema'");
     expect(repairSql).not.toContain("drop table");
     expect(repairSql).not.toContain("drop column");
+    // All 24 columns added by the live direct fix are covered by the
+    // 48 public-qualified guards pinned above.
+    expect(repairSql.match(/add column if not exists/g)?.length).toBe(48);
+  });
+
+  // Live direct fix 2026-12-13: legacy NOT NULL columns the backend never
+  // writes blocked inserts. The repair migration must relax exactly those
+  // four, each in a guarded DO block (exists + still NOT NULL), so it is a
+  // no-op on fresh schemas and safe to re-run.
+  it("relaxes legacy NOT NULL quiz columns in guarded DO blocks", () => {
+    const repairSql = readFileSync(
+      join(here, "../../database/migrations/20261213_quiz_columns_repair.sql"),
+      "utf8"
+    ).toLowerCase();
+    const legacy: Array<[string, string]> = [
+      ["quizzes", "user_id"],
+      ["quiz_questions", "prompt"],
+      ["quiz_questions", "correct_answer"],
+      ["quiz_attempts", "user_id"],
+    ];
+    for (const [table, col] of legacy) {
+      expect(repairSql).toContain(`table_name = '${table}'`);
+      expect(repairSql).toContain(`column_name = '${col}' and is_nullable = 'no'`);
+      expect(repairSql).toContain(
+        `execute 'alter table public.${table} alter column ${col} drop not null'`
+      );
+    }
+    expect(repairSql.match(/do \$\$/g)?.length).toBe(4);
+    expect(repairSql).toContain("from information_schema.columns");
+    // Relaxations run before the schema reload that exposes them.
+    expect(repairSql.lastIndexOf("drop not null")).toBeLessThan(
+      repairSql.indexOf("notify pgrst, 'reload schema'")
+    );
   });
 
   it("members embed names the FK column (ambiguous owners relationship live)", () => {
