@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, Copy, Share2 } from "lucide-react";
+import { Briefcase, Check, ChevronRight, ClipboardCheck, Copy, GraduationCap, HandCoins, Inbox, MessageSquare, Share2, Ticket, type LucideIcon } from "lucide-react";
 import { DashboardLayout } from "../components/DashboardLayout.js";
 import { Card } from "../components/ui/Card.js";
 import { Skeleton } from "../components/ui/Skeleton.js";
@@ -19,6 +19,7 @@ import type { FieldType, FormDetail } from "../types/domain.js";
 import { ShareFlyerDialog } from "../components/ShareFlyerDialog.js";
 import { CATEGORIES, categoryById, type DuplicatePolicy, type SubmissionCategory } from "../lib/submissionCategories.js";
 
+const CATEGORY_ICONS:Record<SubmissionCategory,LucideIcon>={assignment:GraduationCap,project_review:ClipboardCheck,job:Briefcase,grant:HandCoins,event:Ticket,customer:MessageSquare,general:Inbox};
 const FILE_TYPES=["pdf","docx","pptx","zip","jpg","png"] as const;
 const STEPS=["Category","Basics","Fields","Rules","Preview"];
 const inputClass="w-full rounded-control border border-stone-200 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500";
@@ -129,15 +130,28 @@ export default function FormBuilder(){
    </ol>
    {autosaved&&!isEditing&&<p className="text-xs text-ink-400 -mt-3">Draft autosaved on this device.</p>}
 
-   {step===1&&<Card><h2 className="font-medium text-ink-900">What are you collecting?</h2>
-     <p className="text-sm text-ink-600 mt-1">Choose category. Ready fields will fill for you.</p>
-     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5" role="radiogroup" aria-label="Category">
-      {CATEGORIES.map(c=>(<button key={c.id} type="button" role="radio" aria-checked={d.category===c.id} onClick={()=>chooseCategory(c.id)}
-        className={`text-left rounded-card border p-4 min-h-[44px] transition-colors ${d.category===c.id?"border-primary-600 bg-primary-50":"border-stone-200 bg-white hover:border-stone-300"}`}>
-        <span className="text-sm font-medium text-ink-900">{c.name}</span>
-        <span className="block text-xs text-ink-600 mt-1">{c.help}</span>
-        <span className="block text-xs text-ink-400 mt-2">{c.fields.map(f=>f.label).join(" · ")}</span></button>))}
-     </div></Card>}
+   {step===1&&<div className="max-w-xl mx-auto w-full">
+     <h2 className="font-medium text-ink-900">What are you collecting?</h2>
+     <p className="text-sm text-ink-600 mt-1">Choose one. Ready fields will fill, you can edit the details after.</p>
+     <Card className="p-0 overflow-hidden mt-5">
+      <div className="divide-y divide-stone-100" role="radiogroup" aria-label="Category">
+       {CATEGORIES.map(c=>{const Icon=CATEGORY_ICONS[c.id];const selected=d.category===c.id;return(
+        <button key={c.id} type="button" role="radio" aria-checked={selected} onClick={()=>chooseCategory(c.id)}
+         className={`w-full flex items-center gap-3.5 px-4 py-3.5 min-h-[60px] text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${selected?"bg-primary-50/60":"bg-white hover:bg-stone-50 active:bg-stone-100"}`}>
+         <span className={`h-9 w-9 shrink-0 rounded-control flex items-center justify-center ${selected?"bg-primary-600 text-white":"bg-stone-100 text-ink-600"}`}><Icon size={18}/></span>
+         <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-medium text-ink-900 leading-tight">{c.name}</span>
+          <span className="block text-[13px] text-ink-400 truncate mt-0.5">{c.help}</span>
+         </span>
+         {selected
+          ?<span className="h-[22px] w-[22px] shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center"><Check size={13} strokeWidth={3}/></span>
+          :<ChevronRight size={18} className="shrink-0 text-stone-300"/>}
+        </button>);})}
+      </div>
+      <p className="px-4 py-3 bg-stone-50 border-t border-stone-100 text-xs text-ink-400">
+       {preset.name} fills: {preset.fields.map(f=>f.label).join(" · ")}. Edit anything in the next steps.
+      </p>
+     </Card></div>}
 
    {step===2&&<Card><h2 className="font-medium text-ink-900 mb-4">Basics</h2>
      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
