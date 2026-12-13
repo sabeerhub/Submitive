@@ -11,6 +11,7 @@ import {
   lagosDateKey,
   lagosDayStart,
   landingPathForRole,
+  monitorSearchTerm,
   monitorSeriesRange,
   resolveMonitorRole,
   roleAtLeast,
@@ -181,6 +182,11 @@ describe("premium monitor helpers", () => {
   it("csv cells are escaped for support export", () => {
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe("");
+  });
+  it("user search term strips filter syntax", () => {
+    expect(monitorSearchTerm("  a%b_c,d(e) ")).toBe("abcde");
+    expect(monitorSearchTerm(null)).toBe("");
+    expect(monitorSearchTerm("person@example.com")).toBe("person@example.com");
   });
   it("notes migration is additive with RLS", () => {
     const here = dirname(fileURLToPath(import.meta.url));
