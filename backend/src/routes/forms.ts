@@ -5,6 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { getDeadlineState } from "../services/deadlineEngine.js";
+import { validateCategoryRules } from "../services/categoryRules.js";
 import { assertOwnerHasWorkspace, assertWorkspaceRole, getOwnedForm } from "../services/authorization.js";
 import { publicReadLimiter } from "../middleware/rateLimiter.js";
 
@@ -37,13 +38,16 @@ const createFormSchema = z.object({
   description: z.string().max(2000).optional(),
   instructions: z.string().max(4000).optional(),
   opens_at: z.string().datetime().nullable().optional(),
-  closes_at: z.string().datetime(),
+  category: z.enum(["assignment","project_review","job","grant","event","customer","general"]).default("general"),
+  closes_at: z.string().datetime().nullable().optional(),
+  allow_late: z.boolean().default(false),
+  status: z.enum(["draft","live"]).default("live"),
   timezone: z.string().default("UTC"),
   max_upload_size_mb: z.number().int().positive().max(500).default(50),
   max_files: z.number().int().positive().max(20).default(5),
   allowed_file_types: z.array(z.string()).default(["pdf", "docx", "pptx", "zip", "jpg", "png"]),
   duplicate_policy: z
-    .enum(["unlimited", "one_per_email", "one_per_matric", "one_per_employee_id", "one_per_phone"])
+    .enum(["unlimited", "one_per_email", "one_per_matric", "one_per_employee_id", "one_per_phone", "one_per_organization"])
     .default("unlimited"),
   // Lecturer's choice: how students identify themselves and later track
   // their submission (reference + this identity).
@@ -59,6 +63,7 @@ formsRouter.post(
   "/manage",
   asyncHandler(async (req, res) => {
     const body = createFormSchema.parse(req.body);
+    validateCategoryRules(body);
     // Verify the caller actually belongs to the workspace they're creating
     // a form in — without this, any authenticated owner could pass any
     // workspace_id and create forms inside a stranger's workspace.
@@ -83,7 +88,9 @@ formsRouter.post(
         instructions: body.instructions,
         slug,
         opens_at: body.opens_at ?? null,
-        closes_at: body.closes_at,
+        category: body.category,
+        closes_at: body.closes_at ?? null,
+        allow_late: body.category === "assignment" ? false : body.allow_late,
         timezone: body.timezone,
         max_upload_size_mb: body.max_upload_size_mb,
         max_files: body.max_files,
@@ -91,7 +98,7 @@ formsRouter.post(
         duplicate_policy: body.duplicate_policy,
         identity_mode: body.identity_mode,
         confirmation_message: body.confirmation_message,
-        status: "live",
+        status: body.status,
       })
       .select()
       .single();
@@ -118,7 +125,7 @@ formsRouter.get(
 
     const { data, error } = await supabase
       .from("forms")
-      .select("id, title, course_code, course_title, description, instructions, slug, status, closes_at, timezone, created_at")
+      .select("id, title, category, course_code, course_title, description, instructions, slug, status, closes_at, allow_late, timezone, created_at")
       .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false });
     if (error) throw new AppError(error.message, 500);
@@ -160,6 +167,13 @@ formsRouter.patch(
     await assertWorkspaceRole(req.owner!.id, existingForm.workspace_id, ["owner","admin"], "Members can view and review. Ask an owner or admin to publish.");
 
     const body = updateFormSchema.parse(req.body);
+    validateCategoryRules({
+      category: body.category ?? (existingForm as any).category ?? "general",
+      closes_at: body.closes_at !== undefined ? body.closes_at : (existingForm as any).closes_at,
+      allow_late: body.allow_late ?? (existingForm as any).allow_late ?? false,
+      duplicate_policy: body.duplicate_policy ?? (existingForm as any).duplicate_policy,
+    });
+    if ((body.category ?? (existingForm as any).category) === "assignment") body.allow_late = false;
     const { fields, workspace_id, ...formPatch } = body;
 
     if (Object.keys(formPatch).length > 0) {
@@ -195,8 +209,8 @@ formsRouter.get(
     const { data: form, error } = await supabase
       .from("forms")
       .select(`
-        id, title, course_code, course_title, description, instructions, cover_image_url, status,
-        opens_at, closes_at, timezone, identity_mode, max_upload_size_mb, max_files,
+        id, title, category, course_code, course_title, description, instructions, cover_image_url, status,
+        opens_at, closes_at, allow_late, timezone, identity_mode, max_upload_size_mb, max_files,
         allowed_file_types, confirmation_message,
         workspace:workspaces ( name, logo_url, brand_color ),
         form_fields ( id, field_type, label, placeholder, help_text, description, is_required, options, position )

@@ -91,7 +91,7 @@ export default function PublicSubmission() {
   }, [slug, values, session, step]);
 
   const countdown = useCountdown(data?.form.closes_at ?? null);
-  const isOpen = data ? data.deadline.isOpen && !countdown.expired : false;
+  const isOpen = data ? data.deadline.isOpen && (data.form.allow_late && data.form.category !== "assignment" ? true : !countdown.expired) : false;
 
   const identityFields = data ? data.form.form_fields.filter((f) => IDENTITY_FIELD_TYPES.has(f.field_type)) : [];
   const identityMode = data?.form.identity_mode ?? "email_or_registration";
@@ -511,7 +511,7 @@ function ClosedNotice({
   opensAt,
 }: {
   reason?: string;
-  closesAt: string;
+  closesAt: string | null;
   opensAt: string | null;
 }) {
   const copy =
@@ -538,8 +538,8 @@ function ClosedNotice({
                 body: "Your lecturer closed it, so nothing more can be sent. If you submitted before, you can still follow your decision and mark.",
               }
             : {
-                title: "The deadline has passed",
-                body: `Submissions closed on ${new Date(closesAt).toLocaleString()}. Late submissions are not accepted, so nothing more can be sent here.`,
+                title: "Timeout — link not available",
+                body: closesAt ? `Submissions closed on ${new Date(closesAt).toLocaleString()}. This link is no longer available.` : "This link is no longer available.",
               };
 
   return (

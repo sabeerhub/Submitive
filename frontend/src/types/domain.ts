@@ -48,7 +48,9 @@ export interface FormSummary {
   timezone?: string;
   slug: string;
   status: "draft" | "live" | "closed" | "archived";
-  closes_at: string;
+  category?: string;
+  closes_at: string | null;
+  allow_late?: boolean;
   created_at: string;
 }
 
@@ -90,12 +92,14 @@ export interface FormDetail {
   slug: string;
   status: "draft" | "live" | "closed" | "archived";
   opens_at: string | null;
-  closes_at: string;
+  category?: string;
+  closes_at: string | null;
+  allow_late?: boolean;
   timezone: string;
   max_upload_size_mb: number;
   max_files: number;
   allowed_file_types: string[];
-  duplicate_policy: "unlimited" | "one_per_email" | "one_per_matric" | "one_per_employee_id" | "one_per_phone";
+  duplicate_policy: "unlimited" | "one_per_email" | "one_per_matric" | "one_per_employee_id" | "one_per_phone" | "one_per_organization";
   identity_mode?: IdentityMode;
   confirmation_message?: string;
   form_fields: FormField[];
