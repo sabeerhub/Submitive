@@ -15,6 +15,19 @@ export interface Workspace {
   plan: "free" | "pro" | "enterprise";
   storage_used_bytes: number;
   storage_limit_bytes: number;
+  /** My role in this workspace (owner full, admin publish/invite, member view+review). */
+  role?: "owner" | "admin" | "member";
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  email: string;
+  role: "admin" | "member";
+  status: string;
+  expires_at: string;
+  created_at: string;
+  workspace: { id: string; name: string; slug: string } | null;
+  inviter: { name: string; email: string } | null;
 }
 
 export interface FormSummary {

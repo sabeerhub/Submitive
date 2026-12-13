@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bucketDaily,
+  dashboardSubmission,
   dateKeyInTimeZone,
   isValidTimeZone,
   reviewBreakdown,
@@ -121,5 +122,22 @@ describe("top forms", () => {
     ]);
     expect(topForms(rows, titles)[2].title).toBe("Untitled request");
     expect(topForms([], titles)).toEqual([]);
+  });
+});
+
+describe("dashboardSubmission", () => {
+  it("resolves the form title and keeps real submitter identity", () => {
+    const item = dashboardSubmission(
+      {
+        id: "sub-1", form_id: "form-1", reference_number: "SUB-AAAA-BBBB",
+        submitter_name: "Amina", submitter_email: null,
+        submitter_registration_number: "FUD/IT/001", status: "completed",
+        review_status: "pending", submitted_at: "2026-12-12T10:00:00.000Z",
+      },
+      new Map([["form-1", "CSC 308 Assignment"]])
+    );
+    expect(item.form_title).toBe("CSC 308 Assignment");
+    expect(item.submitter_registration_number).toBe("FUD/IT/001");
+    expect(item.review_status).toBe("pending");
   });
 });

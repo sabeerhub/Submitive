@@ -103,7 +103,7 @@ vi.mock("../src/config/supabase.js", () => {
     const member = state.members.find(
       (m) => m.workspace_id === submission.workspace_id && m.owner_id === args.p_reviewer_id
     );
-    if (!member || !["owner", "admin"].includes(member.role)) {
+    if (!member) {
       return { data: null, error: { message: "REVIEW_FORBIDDEN: only workspace owners and admins" } };
     }
     const feedback = args.p_feedback?.trim() ? args.p_feedback.trim() : null;
@@ -284,12 +284,10 @@ describe("PATCH /api/submissions/manage/:id/review", () => {
     expect(state.submissions[0].review_feedback).toBe("Fix page 2.");
   });
 
-  it("denies a plain member with 403 and writes nothing (D1)", async () => {
+  it("lets a plain member review (team standard: member view + review)", async () => {
     const res = await review(MEMBER, subId(1), { outcome: "reviewed" });
-    expect(res.status).toBe(403);
-    expect(state.audit).toHaveLength(0);
-    expect(state.jobs).toHaveLength(0);
-    expect(state.submissions[0].review_status).toBe("pending");
+    expect(res.status).toBe(200);
+    expect(state.submissions[0].review_status).toBe("reviewed");
   });
 
   it("hides the submission from a stranger with 404", async () => {

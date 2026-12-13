@@ -59,7 +59,7 @@ export default function WorkspaceList() {
                   </div>
                   <div className="min-w-0">
                     <p className="font-medium text-ink-900 truncate">{ws.name}</p>
-                    <p className="text-xs text-ink-400 font-mono truncate">submitiv.app/s/…/{ws.slug}</p>
+                    <p className="text-xs text-ink-400 font-mono truncate">{ws.slug}</p>
                   </div>
                 </div>
                 <ArrowRight size={16} className="text-ink-400 shrink-0" />

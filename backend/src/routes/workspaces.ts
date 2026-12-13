@@ -4,8 +4,10 @@ import { requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { supabase } from "../config/supabase.js";
 import { AppError } from "../middleware/errorHandler.js";
-import { assertOwnerHasWorkspace, assertIsWorkspaceOwnerRole, getOwnerWorkspaceIds } from "../services/authorization.js";
-import { bucketDaily, isValidTimeZone, reviewBreakdown, topForms } from "../services/analytics.js";
+import { assertOwnerHasWorkspace, assertWorkspaceRole, getOwnerWorkspaceIds, getWorkspaceRole } from "../services/authorization.js";
+import { canChangeRole, canManageTeam, canRemoveMember, hashInviteToken, inviteState, newInviteToken, type WorkspaceRole } from "../services/team.js";
+import { sendWorkspaceInvite } from "../services/email.js";
+import { bucketDaily, dashboardSubmission, isValidTimeZone, reviewBreakdown, topForms } from "../services/analytics.js";
 
 export const workspacesRouter = Router();
 
@@ -27,6 +29,9 @@ workspacesRouter.get(
     const workspaceIds = await getOwnerWorkspaceIds(req.owner!.id);
     if (workspaceIds.length === 0) return res.json({ workspaces: [] });
 
+    const { data: memberships } = await supabase
+      .from("workspace_members").select("workspace_id, role").eq("owner_id", req.owner!.id);
+    const roleByWorkspace = new Map((memberships ?? []).map((m) => [m.workspace_id, m.role]));
     const { data, error } = await supabase
       .from("workspaces")
       .select("id, name, slug, logo_url, brand_color, plan, storage_used_bytes, storage_limit_bytes, created_at")
@@ -34,7 +39,7 @@ workspacesRouter.get(
       .order("created_at", { ascending: false });
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ workspaces: data });
+    res.json({ workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })) });
   })
 );
 
@@ -108,7 +113,44 @@ workspacesRouter.get(
     );
     const titlesById = new Map((forms ?? []).map((f) => [f.id, f.title]));
 
+    // Lecturer dashboard lists: the real pending-review queue (oldest
+    // first, actionable completed rows only) and the latest submissions.
+    const listSelect =
+      "id, form_id, reference_number, submitter_name, submitter_email, submitter_registration_number, status, review_status, submitted_at";
+    const [pendingRes, recentRes, quizRes] = await Promise.all([
+      supabase
+        .from("submissions")
+        .select(listSelect, { count: "exact" })
+        .eq("workspace_id", workspaceId)
+        .eq("review_status", "pending")
+        .eq("status", "completed")
+        .order("submitted_at", { ascending: true })
+        .limit(5),
+      supabase
+        .from("submissions")
+        .select(listSelect)
+        .eq("workspace_id", workspaceId)
+        .order("submitted_at", { ascending: false })
+        .limit(5),
+      // Quizy tables may not be migrated yet on older databases: a failed
+      // count reports null (unavailable), never a fake zero, and must not
+      // break the rest of the dashboard.
+      supabase
+        .from("quizzes")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", workspaceId)
+        .eq("status", "published"),
+    ]);
+    if (pendingRes.error) throw new AppError(pendingRes.error.message, 500);
+    if (recentRes.error) throw new AppError(recentRes.error.message, 500);
+
     res.json({
+      pending_review: {
+        count: pendingRes.count ?? 0,
+        items: (pendingRes.data ?? []).map((row) => dashboardSubmission(row as any, titlesById)),
+      },
+      recent_submissions: (recentRes.data ?? []).map((row) => dashboardSubmission(row as any, titlesById)),
+      live_quizzes: quizRes.error ? null : quizRes.count ?? 0,
       daily,
       total_submissions,
       previous_period_total,
@@ -122,86 +164,207 @@ workspacesRouter.get(
   })
 );
 
-/** GET /api/workspaces/:id/members — list the workspace's team. */
-workspacesRouter.get(
-  "/:id/members",
-  asyncHandler(async (req, res) => {
-    const workspaceId = z.string().uuid().parse(req.params.id);
-    await assertOwnerHasWorkspace(req.owner!.id, workspaceId);
+const MANAGE_MSG = "Only workspace owners and admins can manage the team.";
+const inviteSchema = z.object({
+  email: z.string().email("Enter a valid email address."),
+  role: z.enum(["admin", "member"]).default("member"),
+});
 
-    const { data, error } = await supabase
-      .from("workspace_members")
-      .select("id, role, invited_at, accepted_at, owner:owners(id, email, full_name, avatar_url)")
-      .eq("workspace_id", workspaceId)
-      .order("invited_at", { ascending: true });
-    if (error) throw new AppError(error.message, 500);
+async function inviteView(invite: any) {
+  const [{ data: ws }, { data: inviter }] = await Promise.all([
+    supabase.from("workspaces").select("id, name, slug").eq("id", invite.workspace_id).maybeSingle(),
+    invite.invited_by
+      ? supabase.from("owners").select("email, full_name").eq("id", invite.invited_by).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  return {
+    id: invite.id, email: invite.email, role: invite.role,
+    status: inviteState(invite), expires_at: invite.expires_at, created_at: invite.created_at,
+    workspace: ws, inviter: inviter ? { name: inviter.full_name ?? inviter.email, email: inviter.email } : null,
+  };
+}
 
-    res.json({ members: data });
-  })
-);
+async function createInvite(req: any, workspaceId: string, emailRaw: string, role: "admin" | "member") {
+  await assertWorkspaceRole(req.owner.id, workspaceId, ["owner", "admin"], MANAGE_MSG);
+  const email = emailRaw.trim().toLowerCase();
+  const { data: existingOwner } = await supabase.from("owners").select("id").eq("email", email).maybeSingle();
+  if (existingOwner) {
+    const existingRole = await getWorkspaceRole(existingOwner.id, workspaceId);
+    if (existingRole) throw new AppError("That person is already a member of this workspace.", 409);
+  }
+  const { data: pending } = await supabase.from("workspace_invites").select("id, expires_at")
+    .eq("workspace_id", workspaceId).eq("email", email).eq("status", "pending").maybeSingle();
+  if (pending && inviteState({ status: "pending", expires_at: pending.expires_at }) === "pending") {
+    throw new AppError("An invite is already pending for that email. Revoke it first to send a new one.", 409);
+  }
+  if (pending) await supabase.from("workspace_invites").update({ status: "revoked" }).eq("id", pending.id);
+  const token = newInviteToken();
+  const { data: invite, error } = await supabase.from("workspace_invites")
+    .insert({ workspace_id: workspaceId, email, role, token: token.hash, status: "pending", invited_by: req.owner.id, expires_at: token.expiresAt })
+    .select("*").single();
+  if (error) throw new AppError(error.message, 500);
+  const inviteUrl = `${process.env.FRONTEND_URL ?? ""}/invite/${token.raw}`;
+  const { data: ws } = await supabase.from("workspaces").select("name").eq("id", workspaceId).maybeSingle();
+  let emailSent = false;
+  try {
+    emailSent = await sendWorkspaceInvite({
+      to: email, workspaceName: ws?.name ?? "a workspace",
+      inviterName: req.owner.full_name ?? req.owner.email, role, inviteUrl,
+    });
+  } catch { emailSent = false; }
+  return { invite: await inviteView(invite), invite_url: inviteUrl, email_sent: emailSent, has_account: !!existingOwner };
+}
 
-const inviteSchema = z.object({ email: z.string().email() });
+/** GET members + pending invites (invites visible to owner/admin only) + my role. */
+workspacesRouter.get("/:id/members", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const myRole = await assertWorkspaceRole(req.owner!.id, workspaceId, ["owner", "admin", "member"], MANAGE_MSG);
+  const { data, error } = await supabase.from("workspace_members")
+    .select("id, role, invited_at, accepted_at, owner:owners(id, email, full_name, avatar_url)")
+    .eq("workspace_id", workspaceId).order("invited_at", { ascending: true });
+  if (error) throw new AppError(error.message, 500);
+  let invites: unknown[] = [];
+  if (canManageTeam(myRole as WorkspaceRole)) {
+    const { data: rows } = await supabase.from("workspace_invites").select("*")
+      .eq("workspace_id", workspaceId).eq("status", "pending").order("created_at", { ascending: false });
+    invites = await Promise.all((rows ?? []).filter((r) => inviteState(r) === "pending").map(inviteView));
+  }
+  res.json({ members: data, invites, my_role: myRole });
+}));
 
-/**
- * POST /api/workspaces/:id/members — invite a teammate by email.
- * Only works for people who already have a Submitiv account (no email-invite
- * flow yet — if they don't exist, the response tells the owner to ask that
- * person to sign up first, then invite again).
- */
-workspacesRouter.post(
-  "/:id/members",
-  asyncHandler(async (req, res) => {
-    const workspaceId = z.string().uuid().parse(req.params.id);
-    await assertIsWorkspaceOwnerRole(req.owner!.id, workspaceId);
-    const body = inviteSchema.parse(req.body);
+/** POST invite by email link — works whether or not they have an account yet. */
+workspacesRouter.post("/:id/invites", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const body = inviteSchema.parse(req.body);
+  res.status(201).json(await createInvite(req, workspaceId, body.email, body.role));
+}));
 
-    const { data: invitee, error: lookupError } = await supabase
-      .from("owners")
-      .select("id")
-      .eq("email", body.email.toLowerCase())
-      .maybeSingle();
-    if (lookupError) throw new AppError(lookupError.message, 500);
-    if (!invitee) {
-      throw new AppError("No Submitiv account found with that email yet. Ask them to sign up first, then invite them again.", 404);
-    }
+/** Legacy path kept: now creates a proper invite instead of instant membership. */
+workspacesRouter.post("/:id/members", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const body = inviteSchema.parse(req.body);
+  res.status(201).json(await createInvite(req, workspaceId, body.email, body.role));
+}));
 
-    const { data: member, error: insertError } = await supabase
-      .from("workspace_members")
-      .insert({ workspace_id: workspaceId, owner_id: invitee.id, role: "member", accepted_at: new Date().toISOString() })
-      .select("id, role, invited_at, accepted_at, owner:owners(id, email, full_name, avatar_url)")
-      .single();
-    if (insertError) {
-      if (insertError.code === "23505") {
-        throw new AppError("That person is already a member of this workspace.", 409);
-      }
-      throw new AppError(insertError.message, 500);
-    }
+workspacesRouter.delete("/:id/invites/:inviteId", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  await assertWorkspaceRole(req.owner!.id, workspaceId, ["owner", "admin"], MANAGE_MSG);
+  const { error } = await supabase.from("workspace_invites").update({ status: "revoked" })
+    .eq("id", z.string().uuid().parse(req.params.inviteId)).eq("workspace_id", workspaceId).eq("status", "pending");
+  if (error) throw new AppError(error.message, 500);
+  res.json({ success: true });
+}));
 
-    res.status(201).json({ member });
-  })
-);
+workspacesRouter.patch("/:id/members/:memberId", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const actor = await assertWorkspaceRole(req.owner!.id, workspaceId, ["owner", "admin"], MANAGE_MSG);
+  const body = z.object({ role: z.enum(["admin", "member"]) }).parse(req.body);
+  const { data: member } = await supabase.from("workspace_members").select("id, role, owner_id")
+    .eq("id", z.string().uuid().parse(req.params.memberId)).eq("workspace_id", workspaceId).maybeSingle();
+  if (!member) throw new AppError("Not found", 404);
+  if (!canChangeRole(actor as WorkspaceRole, member.role, body.role)) {
+    throw new AppError("You cannot change that person's role. Ask the workspace owner.", 403);
+  }
+  const { error } = await supabase.from("workspace_members").update({ role: body.role }).eq("id", member.id);
+  if (error) throw new AppError(error.message, 500);
+  res.json({ success: true });
+}));
 
-/** DELETE /api/workspaces/:id/members/:memberId — remove a teammate (can't remove the owner). */
-workspacesRouter.delete(
-  "/:id/members/:memberId",
-  asyncHandler(async (req, res) => {
-    const workspaceId = z.string().uuid().parse(req.params.id);
-    const memberId = z.string().uuid().parse(req.params.memberId);
-    await assertIsWorkspaceOwnerRole(req.owner!.id, workspaceId);
+workspacesRouter.delete("/:id/members/:memberId", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const actor = await assertWorkspaceRole(req.owner!.id, workspaceId, ["owner", "admin"], MANAGE_MSG);
+  const { data: member } = await supabase.from("workspace_members").select("id, role")
+    .eq("id", z.string().uuid().parse(req.params.memberId)).eq("workspace_id", workspaceId).maybeSingle();
+  if (!member) throw new AppError("Not found", 404);
+  if (!canRemoveMember(actor as WorkspaceRole, member.role)) {
+    throw new AppError(member.role === "owner" ? "The workspace owner can't be removed." : "Admins can remove members only. Ask the workspace owner.", 403);
+  }
+  const { error } = await supabase.from("workspace_members").delete().eq("id", member.id);
+  if (error) throw new AppError(error.message, 500);
+  res.json({ success: true });
+}));
 
-    const { data: member, error: fetchError } = await supabase
-      .from("workspace_members")
-      .select("role")
-      .eq("id", memberId)
-      .eq("workspace_id", workspaceId)
-      .maybeSingle();
-    if (fetchError) throw new AppError(fetchError.message, 500);
-    if (!member) throw new AppError("Not found", 404);
-    if (member.role === "owner") throw new AppError("The workspace owner can't be removed.", 400);
+/** Leave a workspace you were invited to (owner cannot leave their own). */
+workspacesRouter.post("/:id/leave", asyncHandler(async (req, res) => {
+  const workspaceId = z.string().uuid().parse(req.params.id);
+  const role = await getWorkspaceRole(req.owner!.id, workspaceId);
+  if (!role) throw new AppError("Not found", 404);
+  if (role === "owner") throw new AppError("The workspace owner cannot leave. Transfer ownership first.", 400);
+  const { error } = await supabase.from("workspace_members").delete()
+    .eq("workspace_id", workspaceId).eq("owner_id", req.owner!.id);
+  if (error) throw new AppError(error.message, 500);
+  res.json({ success: true });
+}));
 
-    const { error: deleteError } = await supabase.from("workspace_members").delete().eq("id", memberId);
-    if (deleteError) throw new AppError(deleteError.message, 500);
+// ---- Invited-person side -------------------------------------------------
+// NOTE: registered after /:id routes; "invites" is not a uuid so no clash
+// with /:id/members (uuid parse would 400, these literal paths match first
+// only if declared before — Express matches in order, so keep them here and
+// rely on the distinct segment count: /invites/mine vs /:id/members).
 
-    res.json({ success: true });
-  })
-);
+async function loadInviteByToken(raw: string) {
+  const { data } = await supabase.from("workspace_invites").select("*").eq("token", hashInviteToken(raw)).maybeSingle();
+  if (!data) throw new AppError("This invite link is not valid.", 404);
+  return data;
+}
+
+async function respondToInvite(req: any, invite: any, accept: boolean) {
+  if (inviteState(invite) !== "pending") throw new AppError(`This invite is ${inviteState(invite)}.`, 410);
+  if (invite.email.toLowerCase() !== req.owner.email.toLowerCase()) {
+    throw new AppError("This invite was sent to a different email. Sign in with that email to accept.", 403);
+  }
+  if (!accept) {
+    await supabase.from("workspace_invites").update({ status: "declined" }).eq("id", invite.id);
+    return { declined: true };
+  }
+  const existing = await getWorkspaceRole(req.owner.id, invite.workspace_id);
+  if (!existing) {
+    const { error } = await supabase.from("workspace_members").insert({
+      workspace_id: invite.workspace_id, owner_id: req.owner.id, role: invite.role,
+      accepted_at: new Date().toISOString(),
+    });
+    if (error && error.code !== "23505") throw new AppError(error.message, 500);
+  }
+  await supabase.from("workspace_invites")
+    .update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", invite.id);
+  const { data: ws } = await supabase.from("workspaces").select("id, name, slug").eq("id", invite.workspace_id).maybeSingle();
+  return { accepted: true, workspace: ws, role: invite.role };
+}
+
+/** My pending invites (in-app banner/card). */
+workspacesRouter.get("/invites/mine", asyncHandler(async (req, res) => {
+  const { data } = await supabase.from("workspace_invites").select("*")
+    .eq("email", req.owner!.email.toLowerCase()).eq("status", "pending")
+    .order("created_at", { ascending: false });
+  const pending = (data ?? []).filter((r) => inviteState(r) === "pending");
+  res.json({ invites: await Promise.all(pending.map(inviteView)) });
+}));
+
+workspacesRouter.post("/invites/by-id/:inviteId/accept", asyncHandler(async (req, res) => {
+  const { data } = await supabase.from("workspace_invites").select("*")
+    .eq("id", z.string().uuid().parse(req.params.inviteId)).maybeSingle();
+  if (!data) throw new AppError("Not found", 404);
+  res.json(await respondToInvite(req, data, true));
+}));
+
+workspacesRouter.post("/invites/by-id/:inviteId/decline", asyncHandler(async (req, res) => {
+  const { data } = await supabase.from("workspace_invites").select("*")
+    .eq("id", z.string().uuid().parse(req.params.inviteId)).maybeSingle();
+  if (!data) throw new AppError("Not found", 404);
+  res.json(await respondToInvite(req, data, false));
+}));
+
+workspacesRouter.post("/invites/:token/accept", asyncHandler(async (req, res) => {
+  res.json(await respondToInvite(req, await loadInviteByToken(req.params.token), true));
+}));
+
+workspacesRouter.post("/invites/:token/decline", asyncHandler(async (req, res) => {
+  res.json(await respondToInvite(req, await loadInviteByToken(req.params.token), false));
+}));
+
+/** Public invite preview for the email-link landing (token is the capability). */
+export const invitePublicRouter = Router();
+invitePublicRouter.get("/:token", asyncHandler(async (req, res) => {
+  const invite = await loadInviteByToken(req.params.token);
+  res.json({ invite: await inviteView(invite) });
+}));

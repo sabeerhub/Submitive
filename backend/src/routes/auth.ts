@@ -81,6 +81,9 @@ authRouter.get(
       return res.json({ owner: req.owner, workspaces: [] });
     }
 
+    const { data: memberships } = await supabase
+      .from("workspace_members").select("workspace_id, role").eq("owner_id", req.owner!.id);
+    const roleByWorkspace = new Map((memberships ?? []).map((m) => [m.workspace_id, m.role]));
     const { data, error } = await supabase
       .from("workspaces")
       .select("id, name, slug, logo_url, brand_color, plan, storage_used_bytes, storage_limit_bytes")
@@ -88,6 +91,6 @@ authRouter.get(
       .order("created_at", { ascending: true });
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ owner: req.owner, workspaces: data });
+    res.json({ owner: req.owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })) });
   })
 );

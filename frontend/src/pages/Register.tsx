@@ -62,7 +62,7 @@ export default function Register() {
           className="w-full max-w-sm"
         >
           <h1 className="text-2xl font-display text-ink-900">Create your account</h1>
-          <p className="text-ink-600 text-sm mt-1.5">Free forever. No credit card required.</p>
+          <p className="text-ink-600 text-sm mt-1.5">Free to start. No credit card required.</p>
 
           <Button
             type="button"

@@ -87,8 +87,8 @@ export default function TrackStatus() {
           {tracking.review_status === "reviewed" && tracking.score !== null && tracking.max_score !== null && (
             <div className="bg-primary-50 border border-primary-100 rounded-control px-5 py-4 mt-6 text-center">
               <p className="text-xs font-medium text-primary-700 uppercase tracking-wide">Your mark</p>
-              <p className="text-4xl font-extrabold text-ink-900 mt-1 tabular-nums">
-                {tracking.score} <span className="text-ink-400 text-2xl font-semibold">/ {tracking.max_score}</span>
+              <p className="text-4xl font-display font-medium text-ink-900 mt-1 tabular-nums">
+                {tracking.score} <span className="text-ink-400 text-2xl font-medium">/ {tracking.max_score}</span>
               </p>
             </div>
           )}

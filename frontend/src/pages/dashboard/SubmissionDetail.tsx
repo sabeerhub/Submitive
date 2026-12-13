@@ -166,7 +166,7 @@ export default function SubmissionDetail() {
               )}
               {submission.review_status === "reviewed" && submission.score != null && submission.max_score != null && (
                 <p className="text-sm text-ink-900 mt-2">
-                  Mark: <span className="font-bold tabular-nums">{submission.score} / {submission.max_score}</span>
+                  Mark: <span className="font-medium tabular-nums">{submission.score} / {submission.max_score}</span>
                 </p>
               )}
               {submission.review_feedback && (

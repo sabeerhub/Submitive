@@ -185,3 +185,24 @@ export async function sendReviewOutcome(params: {
 function escapeHtml(input: string) {
   return input.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 }
+
+/** Workspace invite email. Returns false when email is not configured (link still works). */
+export async function sendWorkspaceInvite(params: {
+  to: string; workspaceName: string; inviterName: string; role: string; inviteUrl: string;
+}): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY) return false;
+  await sendEmail({
+    to: params.to,
+    subject: `You are invited to ${params.workspaceName} on Submitiv`,
+    html: wrapper(`
+      <h2 style="font-size:18px;color:#0F172A;margin:0 0 12px">Workspace invitation</h2>
+      <p style="color:#475569;font-size:14px;line-height:1.6">
+        ${escapeHtml(params.inviterName)} invited you to join <strong>${escapeHtml(params.workspaceName)}</strong>
+        as <strong>${escapeHtml(params.role)}</strong>. This link expires in 7 days.
+      </p>
+      <p style="margin:20px 0"><a href="${escapeHtml(params.inviteUrl)}" style="background:#DC2626;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 20px;border-radius:10px;display:inline-block">View invitation</a></p>
+      <p style="color:#94A3B8;font-size:12px">If you did not expect this, you can ignore this email.</p>
+    `),
+  });
+  return true;
+}

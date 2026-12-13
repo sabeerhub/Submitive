@@ -156,3 +156,31 @@ export function topForms(
     .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
     .slice(0, limit);
 }
+
+export interface DashboardSubmissionRow {
+  id: string;
+  form_id: string;
+  reference_number: string;
+  submitter_name: string | null;
+  submitter_email: string | null;
+  submitter_registration_number: string | null;
+  status: string;
+  review_status: string | null;
+  submitted_at: string;
+}
+
+/** Shape one submission row for the lecturer dashboard lists. */
+export function dashboardSubmission(row: DashboardSubmissionRow, titlesById: Map<string, string>) {
+  return {
+    id: row.id,
+    form_id: row.form_id,
+    form_title: titlesById.get(row.form_id) ?? "Untitled request",
+    reference_number: row.reference_number,
+    submitter_name: row.submitter_name,
+    submitter_email: row.submitter_email,
+    submitter_registration_number: row.submitter_registration_number,
+    status: row.status,
+    review_status: row.review_status,
+    submitted_at: row.submitted_at,
+  };
+}

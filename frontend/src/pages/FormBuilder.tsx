@@ -383,9 +383,9 @@ export default function FormBuilder() {
                   type="button"
                   key={type}
                   onClick={() => toggleType(type)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  className={`px-3.5 min-h-[44px] rounded-control text-sm font-medium border transition-colors ${
                     selectedTypes.includes(type)
-                      ? "bg-primary-500 border-primary-500 text-white"
+                      ? "bg-primary-600 border-primary-600 text-white"
                       : "border-stone-200 text-ink-600 hover:border-stone-300"
                   }`}
                 >

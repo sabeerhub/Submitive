@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Sparkles, ArrowLeft } from "lucide-react";
+import { Settings, ArrowLeft } from "lucide-react";
 import { DashboardLayout } from "../components/DashboardLayout.js";
 import { Card } from "../components/ui/Card.js";
 import { Button } from "../components/ui/Button.js";
@@ -10,9 +10,9 @@ export function ComingSoon({ title }: { title: string }) {
     <DashboardLayout title={title} action={<span />}>
       <Card className="max-w-lg mx-auto">
         <EmptyState
-          icon={<Sparkles size={20} />}
+          icon={<Settings size={20} />}
           title={`${title} is not ready yet`}
-          description="This part is still being built. Everything else — creating submissions, collecting files, deadlines, review and exports — works today."
+          description="This part is still being built. Submissions, Quizy, deadlines and review are available from the sidebar."
           action={
             <Link to="/dashboard">
               <Button variant="outline">

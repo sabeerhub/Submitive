@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Submitiv. Submitted on time. With proof.">
+  <rect width="1200" height="630" fill="#FFFFFF"/>
+  <rect width="1200" height="10" fill="#DC2626"/>
+  <text x="90" y="150" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="54" font-weight="800" letter-spacing="-2" fill="#1A0508">Submitiv<tspan fill="#DC2626">.</tspan></text>
+  <text x="90" y="320" font-family="Georgia, serif" font-size="84" fill="#1A0508">Submitted on time.</text>
+  <text x="90" y="420" font-family="Georgia, serif" font-size="84" fill="#DC2626">With proof.</text>
+  <text x="90" y="520" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="30" fill="#57464A">Submissions and Quizy class quizzes, one link.</text>
+</svg>
