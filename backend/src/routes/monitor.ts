@@ -7,6 +7,9 @@ import { AppError } from "../middleware/errorHandler.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requestMetrics } from "../services/errorEvents.js";
 import { getSystemSettings, invalidateSettingsCache, isMaintenanceActive, normalizeSettings } from "../services/systemSettings.js";
+import { deleteFirebaseUser, getFirebaseUser, setFirebaseEmailVerified, setFirebaseUserDisabled } from "../config/firebase.js";
+import { processPasswordReset } from "../services/passwordReset.js";
+import { anonymizedEmail, canDoUserAction, isProtectedAccount, type UserAction } from "../services/userManagement.js";
 import {
   bucketMonitorSeries,
   changePercent,
@@ -483,7 +486,7 @@ monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler
   const q=monitorSearchTerm(req.query.q);
   const today=lagosDayStart();
   const weekAgo=new Date(today.getTime()-6*24*60*60*1000);
-  let query=supabase.from("owners").select("id,email,full_name,created_at").order("created_at",{ascending:false}).limit(50);
+  let query=supabase.from("owners").select("id,email,full_name,created_at,disabled_at,anonymized_at").order("created_at",{ascending:false}).limit(50);
   if(q) query=query.or(`email.ilike.%${q}%,full_name.ilike.%${q}%`);
   const [total,newToday,new7d,list]=await Promise.all([
     countRows("owners"),
@@ -491,8 +494,14 @@ monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler
     countRows("owners","created_at",weekAgo),
     query,
   ]);
-  if(list.error) return res.json({total,new_today:newToday,new_7d:new7d,users:null});
-  const rows=(list.data??[]) as Array<{id:string;email:string;full_name:string|null;created_at:string}>;
+  let listData=list.data as unknown[]|null;
+  if(list.error){ // disabled_at migration not applied yet: honest fallback
+    let fb=supabase.from("owners").select("id,email,full_name,created_at").order("created_at",{ascending:false}).limit(50);
+    if(q) fb=fb.or(`email.ilike.%${q}%,full_name.ilike.%${q}%`);
+    const retry=await fb; if(retry.error) return res.json({total,new_today:newToday,new_7d:new7d,users:null});
+    listData=retry.data as unknown[];
+  }
+  const rows=(listData??[]) as Array<{id:string;email:string;full_name:string|null;created_at:string;disabled_at?:string|null;anonymized_at?:string|null}>;
   let workspaceCounts: Record<string,number>|null=null;
   if(rows.length){
     const {data:members,error:memberError}=await supabase.from("workspace_members").select("owner_id").in("owner_id",rows.map(r=>r.id));
@@ -503,10 +512,136 @@ monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler
   } else workspaceCounts={};
   res.json({
     total,new_today:newToday,new_7d:new7d,
-    users:rows.map(r=>({email:r.email,full_name:r.full_name,created_at:r.created_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
+    users:rows.map(r=>({id:r.id,email:r.email,full_name:r.full_name,created_at:r.created_at,disabled:!!r.disabled_at,anonymized:!!r.anonymized_at,workspaces:workspaceCounts?workspaceCounts[r.id]??0:null})),
   });
 }));
 
+
+
+// ---- Standard user management. Support view only, admin limited,
+// owner disable/delete/roles. Every action audited. No passwords ever.
+async function auditUser(req:Request, action:string, detail:Record<string,unknown>){
+  const {error}=await supabase.from("monitor_audit").insert({actor_email:req.owner!.email.toLowerCase(),action,detail});
+  return !error;
+}
+async function loadTarget(id:string){
+  const {data,error}=await supabase.from("owners").select("id,firebase_uid,email,full_name,avatar_url,created_at").eq("id",id).maybeSingle();
+  if(error||!data) throw new AppError("User not found.",404);
+  let extra:{disabled_at?:string|null;anonymized_at?:string|null}={};
+  const ex=await supabase.from("owners").select("disabled_at,anonymized_at").eq("id",id).maybeSingle();
+  if(!ex.error&&ex.data) extra=ex.data as typeof extra;
+  return {...(data as any),...extra};
+}
+function guardAction(req:Request, action:UserAction){
+  if(!canDoUserAction(req.monitorRole,action)) throw new AppError("This page is not available.",403);
+}
+function guardProtected(req:Request,target:{email:string}){
+  if(isProtectedAccount({targetEmail:target.email,actorEmail:req.owner!.email,foundingOwners:monitorOwnerEmails()}))
+    throw new AppError("This account is protected.",400);
+}
+monitorRouter.get("/users/:id", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
+  const id=z.string().uuid().parse(req.params.id);
+  const target=await loadTarget(id);
+  const [{data:members},{data:roleRow}]=await Promise.all([
+    supabase.from("workspace_members").select("workspace_id,role,workspaces(name,slug,owner_id)").eq("owner_id",id),
+    supabase.from("monitor_roles").select("role").eq("email",String(target.email).toLowerCase()).maybeSingle(),
+  ]);
+  let firebase:unknown=null;
+  try{ firebase=await getFirebaseUser(target.firebase_uid); }catch{ firebase=null; }
+  res.json({user:{
+    id:target.id,email:target.email,full_name:target.full_name,created_at:target.created_at,
+    disabled:!!target.disabled_at,anonymized:!!target.anonymized_at,
+    monitor_role:monitorOwnerEmails().includes(String(target.email).toLowerCase())?"owner":(roleRow?.role??null),
+    firebase,
+    workspaces:((members??[]) as any[]).map(m=>({id:m.workspace_id,role:m.role,name:m.workspaces?.name??"Workspace",slug:m.workspaces?.slug??null,is_workspace_owner:m.workspaces?.owner_id===id})),
+  }});
+}));
+for(const action of ["disable","enable"] as const){
+  monitorRouter.post(`/users/:id/${action}`, requireAuth, requireMonitor("owner"), asyncHandler(async(req,res)=>{
+    guardAction(req,action);
+    const target=await loadTarget(z.string().uuid().parse(req.params.id));
+    guardProtected(req,target);
+    try{ await setFirebaseUserDisabled(target.firebase_uid, action==="disable"); }
+    catch{ throw new AppError("Account service unavailable right now.",503); }
+    await supabase.from("owners").update({disabled_at:action==="disable"?new Date().toISOString():null}).eq("id",target.id);
+    const audited=await auditUser(req,`user_${action}`,{target_email:target.email});
+    res.json({ok:true,disabled:action==="disable",audited});
+  }));
+}
+monitorRouter.post("/users/:id/password-reset", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
+  guardAction(req,"password_reset");
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  const sent=await processPasswordReset(target.email);
+  const audited=await auditUser(req,"user_password_reset",{target_email:target.email,sent});
+  if(!sent) throw new AppError("Reset email could not be sent right now.",503);
+  res.json({ok:true,audited});
+}));
+monitorRouter.post("/users/:id/verify-email", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
+  guardAction(req,"verify_email");
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  try{ await setFirebaseEmailVerified(target.firebase_uid); }
+  catch{ throw new AppError("Account service unavailable right now.",503); }
+  const audited=await auditUser(req,"user_verify_email",{target_email:target.email});
+  res.json({ok:true,audited});
+}));
+monitorRouter.put("/users/:id/monitor-role", requireAuth, requireMonitor("owner"), asyncHandler(async(req,res)=>{
+  guardAction(req,"monitor_role");
+  const body=z.object({role:z.enum(["owner","admin","support","none"])}).parse(req.body??{});
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  guardProtected(req,target);
+  const email=String(target.email).toLowerCase();
+  if(body.role==="none"){
+    const {error}=await supabase.from("monitor_roles").delete().eq("email",email);
+    if(error) throw new AppError("Role could not be changed right now.",503);
+  } else {
+    const {error}=await supabase.from("monitor_roles").upsert({email,role:body.role,granted_by:req.owner!.email.toLowerCase(),updated_at:new Date().toISOString()},{onConflict:"email"});
+    if(error) throw new AppError("Role could not be changed right now.",503);
+  }
+  const audited=await auditUser(req,"user_monitor_role",{target_email:email,role:body.role});
+  res.json({ok:true,role:body.role==="none"?null:body.role,audited});
+}));
+monitorRouter.put("/users/:id/workspaces/:workspaceId/role", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
+  guardAction(req,"workspace_role");
+  const body=z.object({role:z.enum(["admin","member"])}).parse(req.body??{});
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  const workspaceId=z.string().uuid().parse(req.params.workspaceId);
+  const {data:member}=await supabase.from("workspace_members").select("role").eq("owner_id",target.id).eq("workspace_id",workspaceId).maybeSingle();
+  if(!member) throw new AppError("User is not in this workspace.",404);
+  if((member as any).role==="owner") throw new AppError("Workspace owner role cannot be changed here.",400);
+  const {error}=await supabase.from("workspace_members").update({role:body.role}).eq("owner_id",target.id).eq("workspace_id",workspaceId);
+  if(error) throw new AppError("Role could not be changed right now.",503);
+  const audited=await auditUser(req,"user_workspace_role",{target_email:target.email,workspace_id:workspaceId,role:body.role});
+  res.json({ok:true,audited});
+}));
+monitorRouter.delete("/users/:id/workspaces/:workspaceId", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
+  guardAction(req,"remove_workspace");
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  const workspaceId=z.string().uuid().parse(req.params.workspaceId);
+  const {data:member}=await supabase.from("workspace_members").select("role").eq("owner_id",target.id).eq("workspace_id",workspaceId).maybeSingle();
+  if(!member) throw new AppError("User is not in this workspace.",404);
+  if((member as any).role==="owner") throw new AppError("Workspace owner cannot be removed.",400);
+  const {error}=await supabase.from("workspace_members").delete().eq("owner_id",target.id).eq("workspace_id",workspaceId);
+  if(error) throw new AppError("User could not be removed right now.",503);
+  const audited=await auditUser(req,"user_remove_workspace",{target_email:target.email,workspace_id:workspaceId});
+  res.json({ok:true,audited});
+}));
+monitorRouter.delete("/users/:id", requireAuth, requireMonitor("owner"), asyncHandler(async(req,res)=>{
+  guardAction(req,"delete");
+  const body=z.object({confirm_email:z.string().trim().toLowerCase().email()}).parse(req.body??{});
+  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  guardProtected(req,target);
+  if(body.confirm_email!==String(target.email).toLowerCase()) throw new AppError("Type the user email exactly to confirm.",400);
+  try{ await deleteFirebaseUser(target.firebase_uid); }catch{ /* already gone in Firebase: still anonymize DB */ }
+  await supabase.from("monitor_roles").delete().eq("email",String(target.email).toLowerCase());
+  await supabase.from("workspace_members").delete().eq("owner_id",target.id);
+  const {error}=await supabase.from("owners").update({
+    email:anonymizedEmail(target.id),full_name:null,avatar_url:null,
+    firebase_uid:`deleted-${target.id}`,anonymized_at:new Date().toISOString(),disabled_at:new Date().toISOString(),
+  }).eq("id",target.id);
+  if(error) throw new AppError("Delete needs the user management database update first.",503);
+  const audited=await auditUser(req,"user_delete_anonymize",{target_email:target.email});
+  res.json({ok:true,audited});
+}));
 
 // System settings: every role can view; only the owner can change
 // maintenance, feature toggles or the announcement. Every change is audited.

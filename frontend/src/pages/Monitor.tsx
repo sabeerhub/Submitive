@@ -66,6 +66,11 @@ interface TimeSeries {
   series: SeriesPoint[];
 }
 interface RoleRow { email: string; role: Role; granted_by: string | null; created_at: string }
+interface UserRow { id: string; email: string; full_name: string | null; created_at: string; disabled?: boolean; anonymized?: boolean; workspaces: number | null }
+interface UserDetail { id: string; email: string; full_name: string | null; created_at: string; disabled: boolean; anonymized: boolean;
+  monitor_role: Role | null;
+  firebase: { disabled: boolean; emailVerified: boolean; lastSignInAt: string | null; providers: string[] } | null;
+  workspaces: Array<{ id: string; role: string; name: string; slug: string | null; is_workspace_owner: boolean }> }
 
 const NAV: Array<{ id: MonitorPageId; label: string; icon: typeof Activity; ownerOnly?: boolean }> = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
@@ -328,9 +333,12 @@ export default function Monitor() {
   const [errResults, setErrResults] = useState<ErrorRow[] | null>(null);
   const [notes, setNotes] = useState<Array<{id:string;author_email:string;body:string;created_at:string}> | null>(null);
   const [noteBody, setNoteBody] = useState("");
-  const [usersData, setUsersData] = useState<{ total: number | null; new_today: number | null; new_7d: number | null; users: Array<{ email: string; full_name: string | null; created_at: string; workspaces: number | null }> | null } | null>(null);
+  const [usersData, setUsersData] = useState<{ total: number | null; new_today: number | null; new_7d: number | null; users: UserRow[] | null } | null>(null);
   const [userQuery, setUserQuery] = useState("");
   const [usersLoading, setUsersLoading] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserDetail | null>(null);
+  const [userBusy, setUserBusy] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
   type SysSettings = {
     maintenance_enabled: boolean; maintenance_message: string;
     maintenance_starts_at: string | null; maintenance_ends_at: string | null;
@@ -404,6 +412,19 @@ export default function Monitor() {
     }
   }, []);
   useEffect(() => { if (page === "users") void loadUsers(""); }, [page, loadUsers, data?.generated_at]);
+  const openUser = async (id: string) => {
+    setUserBusy(true); setDeleteConfirm("");
+    try { const r = await api.get<{ user: UserDetail }>(`/monitor/users/${id}`); setSelectedUser(r.user); }
+    catch { toast.show("User profile unavailable right now.", "error"); }
+    finally { setUserBusy(false); }
+  };
+  const userAction = async (label: string, run: () => Promise<unknown>, refresh = true) => {
+    if (!selectedUser) return;
+    setUserBusy(true);
+    try { await run(); toast.show(label, "success"); if (refresh) await openUser(selectedUser.id); void loadUsers(userQuery.trim()); }
+    catch (e) { toast.show(e instanceof Error && e.message ? e.message : "That did not work. Try again.", "error"); }
+    finally { setUserBusy(false); }
+  };
   const loadSettings = useCallback(async () => {
     try {
       const r = await api.get<{ settings: SysSettings; available: boolean; maintenance_active: boolean; audit: typeof audit }>("/monitor/settings");
@@ -1008,17 +1029,98 @@ export default function Monitor() {
                     : !usersData || usersData.users === null ? <p className="py-4 text-sm text-ink-600">Users unavailable right now.</p>
                     : usersData.users.length === 0 ? <p className="py-4 text-sm text-ink-600">No users found.</p>
                     : <div className="divide-y divide-stone-100">{usersData.users.map((u) => (
-                        <div key={u.email} className="flex min-h-[56px] items-center gap-3 py-2.5">
+                        <button key={u.id} type="button" onClick={() => void openUser(u.id)} className="flex min-h-[56px] w-full items-center gap-3 py-2.5 text-left">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-medium text-ink-600" aria-hidden="true">
                             {(u.full_name ?? u.email).slice(0, 1).toUpperCase()}
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium text-ink-900">{u.full_name ?? u.email}</p>
                             <p className="truncate text-xs text-ink-400">{u.email}</p>
-                            <p className="text-xs text-ink-400">Joined {when(u.created_at)} · {u.workspaces === null ? "workspaces unavailable" : `${u.workspaces} workspace${u.workspaces === 1 ? "" : "s"}`}</p>
+                            <p className="text-xs text-ink-400">Joined {when(u.created_at)} · {u.workspaces === null ? "workspaces unavailable" : `${u.workspaces} workspace${u.workspaces === 1 ? "" : "s"}`}{u.disabled ? " · Disabled" : ""}{u.anonymized ? " · Deleted" : ""}</p>
                           </div>
-                        </div>))}</div>}
+                          <span className="text-xs font-medium text-primary-600">View</span>
+                        </button>))}</div>}
                   </Card>
+                  {selectedUser && (
+                  <Card elevation="flat" className="mt-4 rounded-panel p-5 sm:p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-medium text-ink-900">{selectedUser.full_name ?? selectedUser.email}</p>
+                        <p className="truncate text-sm text-ink-400">{selectedUser.email}</p>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => setSelectedUser(null)}>Close</Button>
+                    </div>
+                    <div className="mt-4 divide-y divide-stone-100 text-sm">
+                      {[
+                        ["Joined", when(selectedUser.created_at)],
+                        ["Last login", selectedUser.firebase?.lastSignInAt ? when(selectedUser.firebase.lastSignInAt) : "Unavailable"],
+                        ["Email verified", selectedUser.firebase ? (selectedUser.firebase.emailVerified ? "Yes" : "No") : "Unavailable"],
+                        ["Account", selectedUser.anonymized ? "Deleted" : (selectedUser.disabled || selectedUser.firebase?.disabled) ? "Disabled" : "Active"],
+                        ["Sign-in", selectedUser.firebase?.providers?.join(", ") || "Unavailable"],
+                        ["Monitor role", selectedUser.monitor_role ?? "None"],
+                      ].map(([k, v]) => (
+                        <div key={k} className="flex min-h-[44px] items-center justify-between gap-4 py-2">
+                          <span className="text-ink-400">{k}</span><span className="truncate font-medium text-ink-900">{v}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-5 text-sm font-medium text-ink-900">Workspaces</p>
+                    {selectedUser.workspaces.length === 0 ? <p className="py-2 text-sm text-ink-600">No workspaces.</p>
+                    : <div className="divide-y divide-stone-100">{selectedUser.workspaces.map((w) => (
+                      <div key={w.id} className="flex flex-wrap items-center gap-2 py-2.5">
+                        <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink-900">{w.name}</p>
+                        <p className="text-xs capitalize text-ink-400">{w.role}</p></div>
+                        {data.role !== "support" && !w.is_workspace_owner && (<>
+                          <select aria-label={`Role in ${w.name}`} value={w.role} disabled={userBusy}
+                            onChange={(e) => void userAction("Workspace role changed.", () => api.put(`/monitor/users/${selectedUser.id}/workspaces/${w.id}/role`, { role: e.target.value }))}
+                            className="min-h-[44px] rounded-control border border-stone-200 px-2 text-sm">
+                            <option value="member">Member</option><option value="admin">Admin</option>
+                          </select>
+                          <Button variant="outline" size="sm" disabled={userBusy}
+                            onClick={() => void userAction("Removed from workspace.", () => api.delete(`/monitor/users/${selectedUser.id}/workspaces/${w.id}`))}>Remove</Button>
+                        </>)}
+                      </div>))}</div>}
+                    {data.role === "support" ? (
+                      <p className="mt-5 text-sm text-ink-600">Support can view only. Actions need admin or owner.</p>
+                    ) : (
+                      <div className="mt-5 flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" disabled={userBusy}
+                          onClick={() => void userAction("Password reset email sent.", () => api.post(`/monitor/users/${selectedUser.id}/password-reset`, {}), false)}>Send password reset</Button>
+                        <Button variant="outline" size="sm" disabled={userBusy}
+                          onClick={() => void userAction("Email verified.", () => api.post(`/monitor/users/${selectedUser.id}/verify-email`, {}))}>Verify email</Button>
+                        {data.role === "owner" && (<>
+                          <Button variant="outline" size="sm" disabled={userBusy}
+                            onClick={() => void userAction(selectedUser.disabled ? "Account enabled." : "Account disabled.", () => api.post(`/monitor/users/${selectedUser.id}/${selectedUser.disabled ? "enable" : "disable"}`, {}))}>
+                            {selectedUser.disabled ? "Enable account" : "Disable account"}</Button>
+                          <select aria-label="Monitor role" value={selectedUser.monitor_role ?? "none"} disabled={userBusy}
+                            onChange={(e) => void userAction("Monitor role changed.", () => api.put(`/monitor/users/${selectedUser.id}/monitor-role`, { role: e.target.value }))}
+                            className="min-h-[44px] rounded-control border border-stone-200 px-2 text-sm">
+                            <option value="none">No monitor role</option><option value="support">Support</option>
+                            <option value="admin">Admin</option><option value="owner">Owner</option>
+                          </select>
+                        </>)}
+                      </div>
+                    )}
+                    {data.role === "owner" && !selectedUser.anonymized && (
+                      <div className="mt-6 border-t border-stone-100 pt-5">
+                        <p className="text-sm font-medium text-ink-900">Delete account</p>
+                        <p className="mt-1 text-sm text-ink-600">Login is deleted and personal details are anonymized. Type the user email to confirm.</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={selectedUser.email}
+                            aria-label="Type user email to confirm delete"
+                            className="min-h-[44px] min-w-0 flex-1 rounded-control border border-stone-200 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-600" />
+                          <Button variant="outline" size="sm" disabled={userBusy || deleteConfirm.trim().toLowerCase() !== selectedUser.email.toLowerCase()}
+                            onClick={() => void userAction("Account deleted and anonymized.", async () => {
+                              await api.delete(`/monitor/users/${selectedUser.id}`, { confirm_email: deleteConfirm.trim() });
+                              setSelectedUser(null);
+                            }, false)}>
+                            <Trash2 size={15} aria-hidden="true" /> Delete
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                  )}
                 </AnimatedSection>
                 )}
 
