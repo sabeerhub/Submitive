@@ -7,18 +7,17 @@ const FROM = process.env.RESEND_FROM_EMAIL ?? "noreply@submitiv.app";
 const SEND_TIMEOUT_MS = 10_000;
 
 /**
- * Submitiv email design — quiet, like a letter from a big company.
- * Pure white. Small wordmark. Serif title. Hairlines, not boxes.
- * One red button at most. Nothing decorative.
- * Table layout + inline styles only, for real mail clients.
+ * Submitiv email design — receipt standard, like a Stripe receipt.
+ * 472px narrow column. Helvetica. One red accent. Precise label/value
+ * table rows between hairlines. Plain sentence. One button at most.
+ * No serif, no decoration. Table layout + inline styles for mail clients.
  */
 const INK = "#1A0508";
 const RED = "#DC2626";
 const BODY = "#4A3A3E";
-const MUTED = "#9A8A8E";
+const MUTED = "#8A7A7E";
 const HAIRLINE = "#EDE6E7";
-const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
-const SERIF = "Georgia,'Times New Roman',serif";
+const SANS = "'Helvetica Neue',Helvetica,Arial,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
 
 export function emailWrapper(bodyHtml: string, preheader = "") {
   return `<!doctype html>
@@ -26,13 +25,12 @@ export function emailWrapper(bodyHtml: string, preheader = "") {
 <body style="margin:0;padding:0;background:#FFFFFF">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FFFFFF">
-<tr><td align="center" style="padding:56px 24px 48px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
-<tr><td style="font-family:${SANS};font-size:15px;font-weight:600;letter-spacing:-0.2px;color:${INK}">Submitiv<span style="color:${RED}">.</span></td></tr>
-<tr><td style="padding-top:28px;border-bottom:1px solid ${HAIRLINE};font-size:0;line-height:0">&nbsp;</td></tr>
-<tr><td style="padding-top:44px">${bodyHtml}</td></tr>
-<tr><td style="padding-top:56px;border-bottom:1px solid ${HAIRLINE};font-size:0;line-height:0">&nbsp;</td></tr>
-<tr><td style="padding-top:20px;font-family:${SANS};font-size:12px;line-height:1.7;color:${MUTED}">Submitted on time. With proof.<br>We will never ask for your password.</td></tr>
+<tr><td align="center" style="padding:40px 20px">
+<table role="presentation" width="472" cellpadding="0" cellspacing="0" style="width:100%;max-width:472px">
+<tr><td style="font-family:${SANS};font-size:15px;font-weight:700;letter-spacing:-0.2px;color:${INK}">Submitiv<span style="color:${RED}">.</span></td></tr>
+<tr><td style="padding-top:36px">${bodyHtml}</td></tr>
+<tr><td style="padding-top:40px;border-bottom:1px solid ${HAIRLINE};font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="padding-top:16px;font-family:${SANS};font-size:12px;line-height:1.6;color:${MUTED}">Submitiv will never ask for your password.</td></tr>
 </table>
 </td></tr>
 </table>
@@ -41,19 +39,21 @@ export function emailWrapper(bodyHtml: string, preheader = "") {
 const wrapper = emailWrapper;
 
 const title = (t: string) =>
-  `<h1 style="margin:0 0 18px;font-family:${SERIF};font-size:34px;font-weight:400;line-height:1.15;letter-spacing:-0.5px;color:${INK}">${t}</h1>`;
+  `<h1 style="margin:0 0 12px;font-family:${SANS};font-size:24px;font-weight:600;line-height:1.25;letter-spacing:-0.3px;color:${INK}">${t}</h1>`;
 const para = (t: string) =>
-  `<p style="margin:0 0 14px;font-family:${SANS};font-size:16px;line-height:1.7;color:${BODY}">${t}</p>`;
+  `<p style="margin:0;font-family:${SANS};font-size:15px;line-height:1.55;color:${BODY}">${t}</p>`;
 const small = (t: string) =>
-  `<p style="margin:24px 0 0;font-family:${SANS};font-size:13px;line-height:1.7;color:${MUTED}">${t}</p>`;
-/** One quiet detail row between hairlines. No boxes, no fills. */
-const detail = (label: string, value: string, mono = false) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border-top:1px solid ${HAIRLINE};border-bottom:1px solid ${HAIRLINE}"><tr>` +
-  `<td style="padding:16px 0;font-family:${SANS};font-size:13px;color:${MUTED}">${label}</td>` +
-  `<td align="right" style="padding:16px 0;font-family:${mono ? "'SF Mono',Consolas,monospace" : SANS};font-size:15px;font-weight:500;color:${INK}">${value}</td>` +
-  `</tr></table>`;
+  `<p style="margin:20px 0 0;font-family:${SANS};font-size:13px;line-height:1.6;color:${MUTED}">${t}</p>`;
+/** Precise receipt rows: label left, value right, hairline between. */
+const rows = (items: Array<[string, string, boolean?]>) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border-top:1px solid ${HAIRLINE}">` +
+  items.map(([label, value, mono]) =>
+    `<tr><td style="padding:12px 16px 12px 0;border-bottom:1px solid ${HAIRLINE};font-family:${SANS};font-size:14px;line-height:1.45;color:${MUTED};vertical-align:top">${label}</td>` +
+    `<td align="right" style="padding:12px 0;border-bottom:1px solid ${HAIRLINE};font-family:${mono ? "'SF Mono',Consolas,monospace" : SANS};font-size:14px;font-weight:500;line-height:1.45;color:${INK};vertical-align:top">${value}</td></tr>`
+  ).join("") +
+  `</table>`;
 const button = (href: string, label: string) =>
-  `<p style="margin:36px 0 0"><a href="${href}" style="display:inline-block;background:${RED};color:#FFFFFF;text-decoration:none;font-family:${SANS};font-size:15px;font-weight:500;line-height:1;padding:16px 30px;border-radius:999px">${label}</a></p>`;
+  `<p style="margin:28px 0 0"><a href="${href}" style="display:inline-block;background:${RED};color:#FFFFFF;text-decoration:none;font-family:${SANS};font-size:15px;font-weight:500;line-height:1;padding:13px 20px;border-radius:6px">${label}</a></p>`;
 const strong = (t: string) => `<span style="color:${INK};font-weight:500">${t}</span>`;
 
 /**
@@ -104,9 +104,13 @@ export function submissionConfirmationHtml(params: {
 }) {
   return wrapper(
     title("Submission received") +
-      para(`Your submission for ${strong(escapeHtml(params.formTitle))} is in. We saved the exact time.`) +
-      detail("Reference", escapeHtml(params.referenceNumber), true) +
-      small(`Submitted ${escapeHtml(new Date(params.submittedAt).toLocaleString())}. Keep your reference safe — you will need it to check your result.`),
+      para("Your submission is in. We saved the exact time.") +
+      rows([
+        ["Submission", escapeHtml(params.formTitle)],
+        ["Reference", escapeHtml(params.referenceNumber), true],
+        ["Submitted", escapeHtml(new Date(params.submittedAt).toLocaleString())],
+      ]) +
+      small("Keep your reference safe. You will need it to check your result."),
     `Your submission for ${params.formTitle} is in.`
   );
 }
@@ -132,8 +136,11 @@ export function ownerNewSubmissionHtml(params: {
 }) {
   return wrapper(
     title("New submission") +
-      para(`${strong(escapeHtml(params.formTitle))} has a new submission.`) +
-      detail("Reference", escapeHtml(params.referenceNumber), true) +
+      para("A new submission just came in.") +
+      rows([
+        ["Submission", escapeHtml(params.formTitle)],
+        ["Reference", escapeHtml(params.referenceNumber), true],
+      ]) +
       button(escapeHtml(params.dashboardUrl), "View submission"),
     `New submission for ${params.formTitle}.`
   );
@@ -156,8 +163,11 @@ export async function sendOwnerNewSubmissionNotice(params: {
 export function deadlineReminderHtml(params: { formTitle: string; closesAt: string }) {
   return wrapper(
     title("Closing soon") +
-      para(`${strong(escapeHtml(params.formTitle))} is about to close.`) +
-      detail("Closes", escapeHtml(new Date(params.closesAt).toLocaleString())) +
+      para("This submission link is about to close.") +
+      rows([
+        ["Submission", escapeHtml(params.formTitle)],
+        ["Closes", escapeHtml(new Date(params.closesAt).toLocaleString())],
+      ]) +
       small("After the deadline, the link stops accepting submissions."),
     `${params.formTitle} is closing soon.`
   );
@@ -196,20 +206,22 @@ export function reviewOutcomeHtml(params: {
   maxScore?: number | null;
 }) {
   const copy = REVIEW_OUTCOME_COPY[params.outcome] ?? REVIEW_OUTCOME_COPY.reviewed;
-  const mark =
-    params.outcome === "reviewed" && params.score != null && params.maxScore != null
-      ? detail("Your mark", `${params.score} / ${params.maxScore}`)
-      : "";
+  const table: Array<[string, string, boolean?]> = [
+    ["Submission", escapeHtml(params.formTitle)],
+    ["Reference", escapeHtml(params.referenceNumber), true],
+  ];
+  if (params.outcome === "reviewed" && params.score != null && params.maxScore != null) {
+    table.push(["Your mark", `${params.score} / ${params.maxScore}`]);
+  }
   const feedback = params.feedback
-    ? `<p style="margin:36px 0 8px;font-family:${SANS};font-size:13px;color:${MUTED}">Feedback</p>` +
-      `<p style="margin:0;font-family:${SANS};font-size:16px;line-height:1.7;color:${INK}">${escapeHtml(params.feedback).replace(/\n/g, "<br>")}</p>`
+    ? `<p style="margin:28px 0 6px;font-family:${SANS};font-size:13px;color:${MUTED}">Feedback</p>` +
+      `<p style="margin:0;font-family:${SANS};font-size:15px;line-height:1.55;color:${INK}">${escapeHtml(params.feedback).replace(/\n/g, "<br>")}</p>`
     : "";
   return wrapper(
     title(copy.heading) +
-      para(`${copy.line} This is for ${strong(escapeHtml(params.formTitle))}.`) +
-      mark +
-      feedback +
-      small(`Reference ${escapeHtml(params.referenceNumber)}`),
+      para(copy.line) +
+      rows(table) +
+      feedback,
     `${copy.heading}: ${params.formTitle}`
   );
 }
@@ -252,9 +264,11 @@ export function workspaceInviteHtml(params: {
 }) {
   return wrapper(
     title("You are invited") +
-      para(
-        `${strong(escapeHtml(params.inviterName))} invited you to join ${strong(escapeHtml(params.workspaceName))} as ${escapeHtml(params.role)}.`
-      ) +
+      para(`${strong(escapeHtml(params.inviterName))} invited you to join a workspace on Submitiv.`) +
+      rows([
+        ["Workspace", escapeHtml(params.workspaceName)],
+        ["Your role", escapeHtml(params.role)],
+      ]) +
       button(escapeHtml(params.inviteUrl), "View invitation") +
       small("This link works for 7 days. If you did not expect this, you can ignore this email."),
     `Invitation to join ${params.workspaceName} on Submitiv.`
@@ -277,7 +291,8 @@ export async function sendWorkspaceInvite(params: {
 export function monitorAlertHtml(params: { detail: string; url: string }) {
   return wrapper(
     title("Something needs attention") +
-      para(escapeHtml(params.detail)) +
+      para("One thing in Submitiv needs your attention.") +
+      rows([["Detail", escapeHtml(params.detail)]]) +
       button(escapeHtml(params.url), "Open Submitiv"),
     "Something in Submitiv needs attention."
   );
@@ -305,9 +320,9 @@ export async function sendMonitorAlert(params:{to:string;title:string;detail:str
 export function passwordResetHtml(params: { resetUrl: string }) {
   return wrapper(
     title("Reset your password") +
-      para("Tap the button to choose a new password.") +
+      para("Use the button below to choose a new password.") +
       button(escapeHtml(params.resetUrl), "Reset password") +
-      small("This link expires soon and works once. If you did not ask for this, ignore this email — your password stays the same."),
+      small("This link expires soon and works once. If you did not ask for this, ignore this email. Your password stays the same."),
     "Reset your Submitiv password."
   );
 }
