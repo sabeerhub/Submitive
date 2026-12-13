@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { WifiOff } from "lucide-react";
 import { useOnline } from "./hooks/useOnline.js";
@@ -26,6 +26,12 @@ import SubmissionDetail from "./pages/dashboard/SubmissionDetail.js";
 import NotFound from "./pages/NotFound.js";
 import Monitor from "./pages/Monitor.js";
 import { ProtectedRoute } from "./components/ProtectedRoute.js";
+import MaintenancePage from "./components/MaintenancePage.js";
+
+interface SystemStatus {
+  maintenance: { active: boolean; message: string; ends_at: string | null };
+  announcement: { enabled: boolean; text: string };
+}
 
 
 const ROUTE_TITLES: Array<[RegExp, string]> = [
@@ -54,6 +60,15 @@ export default function App() {
   const online = useOnline();
   const location = useLocation();
   const navigate = useNavigate();
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+
+  useEffect(() => {
+    const base = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+    fetch(`${base}/system/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setSystemStatus(data as SystemStatus | null))
+      .catch(() => setSystemStatus(null));
+  }, [location.pathname]);
 
 
   useEffect(() => {
@@ -84,6 +99,17 @@ export default function App() {
           You are offline. What you entered is kept — reconnect, then try again.
         </div>
       )}
+    {systemStatus?.maintenance.active &&
+      !location.pathname.startsWith("/monitor") &&
+      !location.pathname.startsWith("/login") ? (
+      <MaintenancePage message={systemStatus.maintenance.message} endsAt={systemStatus.maintenance.ends_at} />
+    ) : (
+    <>
+    {systemStatus?.announcement.enabled && !location.pathname.startsWith("/monitor") && (
+      <div role="status" className="bg-ink-900 px-4 py-2.5 text-center text-sm font-medium text-white">
+        {systemStatus.announcement.text}
+      </div>
+    )}
     <Routes>
       {/* Marketing + auth */}
       <Route path="/" element={<Landing />} />
@@ -131,6 +157,8 @@ export default function App() {
 
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </>
+    )}
     </>
   );
 }

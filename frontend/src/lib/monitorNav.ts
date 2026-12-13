@@ -12,6 +12,7 @@ export const MONITOR_PAGES = [
   { id: "system", label: "System" },
   { id: "notes", label: "Notes" },
   { id: "access", label: "Access" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 export type MonitorPageId = (typeof MONITOR_PAGES)[number]["id"];
