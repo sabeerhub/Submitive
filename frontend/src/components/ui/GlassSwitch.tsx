@@ -2,10 +2,11 @@ import type { CSSProperties } from "react";
 import { Switch as GlisseSwitch } from "glisse";
 
 /**
- * Glisse liquid-glass switch in Submitiv colours: white glass track,
- * Submitiv Red (#DC2626) when on, white lens thumb.
- * Accessible switch role/aria-checked come from Glisse; the label is required.
- * Browsers without backdrop-filter get the solid fallback in globals.css.
+ * Apple-style glass switch — Glisse Liquid Glass Switch, exactly as in
+ * Sparks (components/settings/settings-ui.tsx): bare GlisseSwitch, default
+ * geometry (60x25px, lens math untouched), default white glass thumb and
+ * track. The only Submitiv change is --lg-on: Submitiv Red #DC2626
+ * instead of Glisse's green. No custom track/fill/size overrides.
  */
 export function GlassSwitch({
   checked,
@@ -20,18 +21,11 @@ export function GlassSwitch({
 }) {
   return (
     <GlisseSwitch
-      className="submitiv-glass-switch"
       aria-label={label}
       checked={checked}
       onCheckedChange={onCheckedChange}
       disabled={disabled}
-      style={
-        {
-          "--lg-on": "#DC2626",
-          "--lg-track": "rgba(255, 255, 255, 0.72)",
-          "--lg-ring": "#DC2626",
-        } as CSSProperties
-      }
+      style={{ "--lg-on": "#DC2626" } as CSSProperties}
     />
   );
 }
