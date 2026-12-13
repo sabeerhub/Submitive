@@ -11,7 +11,7 @@ and the **server** — not the phone clock — enforces the deadline. With
 class quiz.
 
 ![Status](https://img.shields.io/badge/status-in%20active%20development-DC2626)
-![Tests](https://img.shields.io/badge/tests-206%20passing-16A34A)
+![Tests](https://img.shields.io/badge/tests-208%20passing-16A34A)
 ![Stack](https://img.shields.io/badge/React%20%2B%20Express%20%2B%20Postgres-1A0508)
 
 **Live:** [submitive.vercel.app](https://submitive.vercel.app) · **API health:** [submitiv-backend.onrender.com/health](https://submitiv-backend.onrender.com/health)
@@ -110,7 +110,10 @@ flowchart LR
 - **Lecturer review workflow** — Pending / Reviewed / Needs Correction /
   Rejected, feedback required for corrections and rejections, optional
   mark (score / max), full audit history, email notifications with safe
-  retries
+  retries — quiet white design, serif title, one red button, no clutter.
+  Honest limit: forgot-password email still uses Firebase's own template
+  (Firebase cannot send custom HTML); the matching Submitiv design is
+  ready in code and needs a backend-generated reset link sent via Resend
 - **Student tracking** — reference ID (`SUB-XXXX-XXXX`, unambiguous
   alphabet, collision-safe by database constraint + retry) plus email or
   registration number; anti-enumeration errors, rate-limited, mark shown
@@ -234,7 +237,7 @@ otherwise.
 | Settings with Glisse toggles | Built, merged; phone proof owed |
 | Quizy step flow, shuffle, server timer | Built, merged, database repaired live; real class-quiz proof owed |
 | Monitor dashboard with RBAC | Built, merged; migration apply + owner phone proof owed |
-| Automated tests | 206 passing (150 backend, 56 frontend), verified 2026-12-13 |
+| Automated tests | 208 passing (152 backend, 56 frontend), verified 2026-12-13 |
 | Live deployment | Frontend and API reachable (links above) |
 | Real lecturer pilot | Next gate — one lecturer, one assignment, measured |
 | Custom domain | Planned; Nigerian mobile-data proof without VPN required |
