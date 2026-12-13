@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import compression from "compression";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { authRouter } from "./routes/auth.js";
@@ -24,6 +25,7 @@ app.set("trust proxy", 1);
 
 // ---- Security middleware (PRD "Security" section) ----
 app.use(helmet());
+app.use(compression({ threshold: 1024 })); // gzip JSON for low internet
 app.use(
   cors({
     origin: process.env.FRONTEND_URL ?? "http://localhost:5173",
@@ -50,6 +52,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok", timestamp: new Date()
 
 // Public system status: maintenance, announcement and feature toggles.
 app.get("/api/system/status", async (_req, res) => {
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   const { settings } = await getSystemSettings();
   res.json({
     maintenance: {

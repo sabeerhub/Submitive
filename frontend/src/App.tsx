@@ -1,30 +1,30 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { WifiOff } from "lucide-react";
 import { useOnline } from "./hooks/useOnline.js";
 import { SESSION_EXPIRED_EVENT } from "./lib/api.js";
 import Landing from "./pages/Landing.js";
-import Login from "./pages/Login.js";
-import Register from "./pages/Register.js";
-import ForgotPassword from "./pages/ForgotPassword.js";
-import Onboarding from "./pages/Onboarding.js";
-import WorkspaceList from "./pages/WorkspaceList.js";
-import Dashboard from "./pages/Dashboard.js";
-import Settings from "./pages/dashboard/Settings.js";
-import FormBuilder from "./pages/FormBuilder.js";
-import PublicSubmission from "./pages/PublicSubmission.js";
-import SubmissionReceipt from "./pages/SubmissionReceipt.js";
-import TrackSubmission from "./pages/TrackSubmission.js";
-import TrackStatus from "./pages/TrackStatus.js";
-import FormsList from "./pages/dashboard/FormsList.js";
-import Team from "./pages/dashboard/Team.js";
-import Quiz from "./pages/dashboard/Quiz.js";
-import PublicQuiz from "./pages/PublicQuiz.js";
-import InviteAccept from "./pages/InviteAccept.js";
-import FormSubmissions from "./pages/dashboard/FormSubmissions.js";
-import SubmissionDetail from "./pages/dashboard/SubmissionDetail.js";
-import NotFound from "./pages/NotFound.js";
-import Monitor from "./pages/Monitor.js";
+const Login = lazy(() => import("./pages/Login.js"));
+const Register = lazy(() => import("./pages/Register.js"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.js"));
+const Onboarding = lazy(() => import("./pages/Onboarding.js"));
+const WorkspaceList = lazy(() => import("./pages/WorkspaceList.js"));
+const Dashboard = lazy(() => import("./pages/Dashboard.js"));
+const Settings = lazy(() => import("./pages/dashboard/Settings.js"));
+const FormBuilder = lazy(() => import("./pages/FormBuilder.js"));
+const PublicSubmission = lazy(() => import("./pages/PublicSubmission.js"));
+const SubmissionReceipt = lazy(() => import("./pages/SubmissionReceipt.js"));
+const TrackSubmission = lazy(() => import("./pages/TrackSubmission.js"));
+const TrackStatus = lazy(() => import("./pages/TrackStatus.js"));
+const FormsList = lazy(() => import("./pages/dashboard/FormsList.js"));
+const Team = lazy(() => import("./pages/dashboard/Team.js"));
+const Quiz = lazy(() => import("./pages/dashboard/Quiz.js"));
+const PublicQuiz = lazy(() => import("./pages/PublicQuiz.js"));
+const InviteAccept = lazy(() => import("./pages/InviteAccept.js"));
+const FormSubmissions = lazy(() => import("./pages/dashboard/FormSubmissions.js"));
+const SubmissionDetail = lazy(() => import("./pages/dashboard/SubmissionDetail.js"));
+const NotFound = lazy(() => import("./pages/NotFound.js"));
+const Monitor = lazy(() => import("./pages/Monitor.js"));
 import { ProtectedRoute } from "./components/ProtectedRoute.js";
 import MaintenancePage from "./components/MaintenancePage.js";
 
@@ -56,6 +56,7 @@ const ROUTE_TITLES: Array<[RegExp, string]> = [
 
 const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/workspaces", "/onboarding", "/monitor"];
 
+let statusCache: {at:number;data:SystemStatus|null}|null=null;
 export default function App() {
   const online = useOnline();
   const location = useLocation();
@@ -64,9 +65,10 @@ export default function App() {
 
   useEffect(() => {
     const base = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+    if (statusCache && Date.now()-statusCache.at < 60000) { setSystemStatus(statusCache.data); return; }
     fetch(`${base}/system/status`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setSystemStatus(data as SystemStatus | null))
+      .then((data) => { statusCache={at:Date.now(),data:data as SystemStatus|null}; setSystemStatus(statusCache.data); })
       .catch(() => setSystemStatus(null));
   }, [location.pathname]);
 
@@ -110,6 +112,7 @@ export default function App() {
         {systemStatus.announcement.text}
       </div>
     )}
+    <Suspense fallback={<div className="mx-auto max-w-2xl px-4 py-16" aria-label="Loading"><div className="h-8 w-40 animate-pulse rounded bg-stone-100"/><div className="mt-6 h-40 animate-pulse rounded-card bg-stone-100"/></div>}>
     <Routes>
       {/* Marketing + auth */}
       <Route path="/" element={<Landing />} />
@@ -157,6 +160,7 @@ export default function App() {
 
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
     </>
     )}
     </>
