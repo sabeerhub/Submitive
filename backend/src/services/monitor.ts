@@ -6,6 +6,11 @@ export function isMonitorRole(value: unknown): value is MonitorRole {
   return value === "owner" || value === "admin" || value === "support";
 }
 
+/** Where a signed-in user lands: staff roles to their dashboard, everyone else to workspaces. */
+export function landingPathForRole(role: MonitorRole | null): string {
+  return role ? "/monitor" : "/workspaces";
+}
+
 export function roleAtLeast(role: MonitorRole | null, minimum: MonitorRole): boolean {
   return role !== null && ROLE_RANK[role] >= ROLE_RANK[minimum];
 }

@@ -8,6 +8,7 @@ import { getOwnerWorkspaceIds } from "../services/authorization.js";
 import { authLimiter, passwordResetIpLimiter, passwordResetEmailLimiter } from "../middleware/rateLimiter.js";
 import { normalizeNotificationPrefs } from "../services/settings.js";
 import { processPasswordReset, FORGOT_PASSWORD_MESSAGE } from "../services/passwordReset.js";
+import { resolveMonitorRole, landingPathForRole } from "../services/monitor.js";
 
 export const authRouter = Router();
 
@@ -72,6 +73,16 @@ authRouter.post(
   })
 );
 
+/** Staff landing path decided server-side; normal users only ever see their own path. */
+async function homePath(email: string): Promise<string> {
+  try {
+    const { data } = await supabase.from("monitor_roles").select("role").eq("email", email.toLowerCase()).maybeSingle();
+    return landingPathForRole(resolveMonitorRole(email, data?.role ?? null));
+  } catch {
+    return landingPathForRole(resolveMonitorRole(email, null));
+  }
+}
+
 /** GET /api/auth/me — current owner profile plus workspace memberships. */
 authRouter.get(
   "/me",
@@ -84,7 +95,7 @@ authRouter.get(
     const owner = me ? { ...me, notification_prefs: normalizeNotificationPrefs(me.notification_prefs) } : req.owner;
     const workspaceIds = await getOwnerWorkspaceIds(req.owner!.id);
     if (workspaceIds.length === 0) {
-      return res.json({ owner, workspaces: [] });
+      return res.json({ owner, workspaces: [], home_path: await homePath(req.owner!.email) });
     }
 
     const { data: memberships } = await supabase
@@ -97,7 +108,7 @@ authRouter.get(
       .order("created_at", { ascending: true });
     if (error) throw new AppError(error.message, 500);
 
-    res.json({ owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })) });
+    res.json({ owner, workspaces: (data ?? []).map((w) => ({ ...w, role: roleByWorkspace.get(w.id) ?? "member" })), home_path: await homePath(req.owner!.email) });
   })
 );
 

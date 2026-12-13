@@ -10,6 +10,7 @@ import { Button } from "../components/ui/Button.js";
 import { GoogleIcon } from "../components/ui/GoogleIcon.js";
 import { loginWithEmail, loginWithGoogle } from "../lib/auth.js";
 import { mapAuthError } from "../lib/authErrors.js";
+import { api } from "../lib/api.js";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -17,7 +18,7 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-export default function Login({ plain = false, redirectOverride }: { plain?: boolean; redirectOverride?: string } = {}) {
+export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -28,13 +29,25 @@ export default function Login({ plain = false, redirectOverride }: { plain?: boo
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
-  const redirectTo = redirectOverride ?? (location.state as { from?: Location })?.from?.pathname ?? "/workspaces";
+  const fromPath = (location.state as { from?: Location })?.from?.pathname;
+  // Same login for everyone. The server decides the landing dashboard by
+  // role after sign-in; nothing on this page hints at staff access.
+  const goHome = async () => {
+    if (fromPath && fromPath !== "/login") return navigate(fromPath, { replace: true });
+    try {
+      await api.post("/auth/bootstrap", {});
+      const { home_path } = await api.get<{ home_path?: string }>("/auth/me");
+      navigate(home_path === "/monitor" ? "/monitor" : "/workspaces", { replace: true });
+    } catch {
+      navigate("/workspaces", { replace: true });
+    }
+  };
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     try {
       await loginWithEmail(values.email, values.password);
-      navigate(redirectTo, { replace: true });
+      await goHome();
     } catch (err) {
       setServerError(mapAuthError(err));
     }
@@ -45,7 +58,7 @@ export default function Login({ plain = false, redirectOverride }: { plain?: boo
     setGoogleLoading(true);
     try {
       await loginWithGoogle();
-      navigate(redirectTo, { replace: true });
+      await goHome();
     } catch (err) {
       setServerError(mapAuthError(err));
     } finally {
@@ -111,7 +124,7 @@ export default function Login({ plain = false, redirectOverride }: { plain?: boo
             </Button>
           </form>
 
-          {!plain && (<p className="text-sm text-ink-600 mt-7 text-center">
+          {(<p className="text-sm text-ink-600 mt-7 text-center">
             New to Submitiv?{" "}
             <Link to="/register" className="text-primary-700 font-medium hover:underline">
               Create an account
