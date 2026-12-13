@@ -318,3 +318,15 @@ describe("Team + Quizy migration RLS repair contract", () => {
     expect(workspacesTs).not.toContain("owner:owners(id");
   });
 });
+
+describe("Performance indexes migration contract", () => {
+  const perfSql = readFileSync(
+    join(here, "../../database/migrations/20261213_performance_indexes.sql"),
+    "utf8"
+  ).toLowerCase();
+  it("indexes submissions by submitted_at, never created_at", () => {
+    expect(perfSql).toContain("idx_submissions_form_submitted on public.submissions(form_id, submitted_at desc)");
+    expect(perfSql).toContain("idx_submissions_workspace_submitted on public.submissions(workspace_id, submitted_at desc)");
+    expect(perfSql).not.toMatch(/submissions\([^)]*created_at/);
+  });
+});
