@@ -156,7 +156,7 @@ export default function FormBuilder(){
        {CATEGORIES.map(c=>{const Icon=CATEGORY_ICONS[c.id];const selected=d.category===c.id;return(
         <button key={c.id} type="button" role="option" aria-selected={selected}
          onClick={()=>{chooseCategory(c.id);setCategoryOpen(false);}}
-         className={`w-full flex items-center gap-3.5 px-4 py-3.5 min-h-[60px] text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${selected?"bg-primary-50/60":"bg-white hover:bg-stone-50 active:bg-stone-100"}`}>
+         className={`w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[56px] text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 ${selected?"bg-primary-50/60":"bg-white hover:bg-stone-50 active:bg-stone-100"}`}>
          <span className={`h-9 w-9 shrink-0 rounded-control flex items-center justify-center ${selected?"bg-primary-600 text-white":"bg-stone-100 text-ink-600"}`}><Icon size={18}/></span>
          <span className="flex-1 min-w-0">
           <span className="block text-[15px] font-medium text-ink-900 leading-tight">{c.name}</span>
