@@ -210,6 +210,49 @@ describe("Team + Quizy migration RLS repair contract", () => {
     }
   });
 
+  // Live incident 2026-12-13 (third round): after course_code/workspace_id
+  // were repaired, POST /api/quiz failed on course_title in the schema
+  // cache — even though its guard already existed above. Enumerate EVERY
+  // column the backend touches, prove each is really referenced by backend
+  // source, and pin a public-qualified guard for each in the dedicated
+  // repair migration so one re-apply fixes all of them at once.
+  it("enumerates every backend quiz column and pins repair-migration guards", () => {
+    const repairSql = readFileSync(
+      join(here, "../../database/migrations/20261213_quiz_columns_repair.sql"),
+      "utf8"
+    ).toLowerCase();
+    const backendSources = [
+      readFileSync(join(here, "../src/routes/quiz.ts"), "utf8"),
+      readFileSync(join(here, "../src/services/quiz.ts"), "utf8"),
+      readFileSync(join(here, "../src/routes/workspaces.ts"), "utf8"),
+    ].join("\n");
+    // Insert/update keys, select lists, eq/order/is/in filters and row
+    // property access, audited per table (see repair migration header).
+    const backendColumns: Record<string, string[]> = {
+      quizzes: ["id", "workspace_id", "created_by", "title", "course_code", "course_title", "slug", "status", "opens_at", "start_window_minutes", "duration_minutes", "created_at", "updated_at", "published_at", "closed_at"],
+      quiz_questions: ["id", "quiz_id", "position", "question", "question_type", "options", "correct_index", "difficulty", "marks", "explanation", "source_ref", "source", "created_at"],
+      quiz_attempts: ["id", "quiz_id", "registration_number", "registration_normalized", "token_hash", "question_order", "option_order", "tab_switches", "saved_answers", "score", "total_marks", "started_at", "expires_at", "submitted_at"],
+      quiz_answers: ["id", "attempt_id", "question_id", "selected_index", "is_correct", "marks_awarded"],
+    };
+    let total = 0;
+    for (const [table, cols] of Object.entries(backendColumns)) {
+      for (const col of cols) {
+        total++;
+        // Referenced by backend code (key, select item, filter or access).
+        expect(backendSources).toMatch(new RegExp(`\\b${col}\\b`));
+        // Guarded in BOTH the generator migration and the repair file.
+        expect(quizSql.toLowerCase()).toContain(`alter table ${table} add column if not exists ${col} `);
+        expect(repairSql).toContain(`alter table public.${table} add column if not exists ${col} `);
+      }
+    }
+    expect(total).toBe(48);
+    // The exact live failure: course_title is inserted AND updated.
+    expect(backendSources.match(/course_title:/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(repairSql).toContain("notify pgrst, 'reload schema'");
+    expect(repairSql).not.toContain("drop table");
+    expect(repairSql).not.toContain("drop column");
+  });
+
   it("members embed names the FK column (ambiguous owners relationship live)", () => {
     const workspacesTs = readFileSync(join(here, "../src/routes/workspaces.ts"), "utf8");
     expect(workspacesTs).toContain("owner:owners!owner_id(id, email, full_name, avatar_url)");
