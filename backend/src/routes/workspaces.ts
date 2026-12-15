@@ -8,6 +8,7 @@ import { assertOwnerHasWorkspace, assertWorkspaceRole, getOwnerWorkspaceIds, get
 import { canChangeRole, canManageTeam, canRemoveMember, hashInviteToken, inviteState, newInviteToken, type WorkspaceRole } from "../services/team.js";
 import { sendWorkspaceInvite } from "../services/email.js";
 import { canDeleteWorkspace, canEditWorkspace, prefEnabled } from "../services/settings.js";
+import { inviteAccountLimiter, workspaceCreateLimiter } from "../middleware/rateLimiter.js";
 import { bucketDaily, dashboardSubmission, isValidTimeZone, reviewBreakdown, topForms } from "../services/analytics.js";
 
 export const workspacesRouter = Router();
@@ -46,6 +47,7 @@ workspacesRouter.get(
 
 workspacesRouter.post(
   "/",
+  workspaceCreateLimiter,
   asyncHandler(async (req, res) => {
     const body = createWorkspaceSchema.parse(req.body);
 
@@ -288,14 +290,14 @@ workspacesRouter.get("/:id/members", asyncHandler(async (req, res) => {
 }));
 
 /** POST invite by email link — works whether or not they have an account yet. */
-workspacesRouter.post("/:id/invites", asyncHandler(async (req, res) => {
+workspacesRouter.post("/:id/invites", inviteAccountLimiter, asyncHandler(async (req, res) => {
   const workspaceId = z.string().uuid().parse(req.params.id);
   const body = inviteSchema.parse(req.body);
   res.status(201).json(await createInvite(req, workspaceId, body.email, body.role));
 }));
 
 /** Legacy path kept: now creates a proper invite instead of instant membership. */
-workspacesRouter.post("/:id/members", asyncHandler(async (req, res) => {
+workspacesRouter.post("/:id/members", inviteAccountLimiter, asyncHandler(async (req, res) => {
   const workspaceId = z.string().uuid().parse(req.params.id);
   const body = inviteSchema.parse(req.body);
   res.status(201).json(await createInvite(req, workspaceId, body.email, body.role));
@@ -370,7 +372,7 @@ async function respondToInvite(req: any, invite: any, accept: boolean) {
     throw new AppError("This invite was sent to a different email. Sign in with that email to accept.", 403);
   }
   if (!accept) {
-    await supabase.from("workspace_invites").update({ status: "declined" }).eq("id", invite.id);
+    await supabase.from("workspace_invites").update({ status: "declined" }).eq("id", invite.id).eq("status","pending");
     return { declined: true };
   }
   const existing = await getWorkspaceRole(req.owner.id, invite.workspace_id);
@@ -382,13 +384,14 @@ async function respondToInvite(req: any, invite: any, accept: boolean) {
     if (error && error.code !== "23505") throw new AppError(error.message, 500);
   }
   await supabase.from("workspace_invites")
-    .update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", invite.id);
+    .update({ status: "accepted", accepted_at: new Date().toISOString() }).eq("id", invite.id).eq("status","pending");
   const { data: ws } = await supabase.from("workspaces").select("id, name, slug").eq("id", invite.workspace_id).maybeSingle();
   return { accepted: true, workspace: ws, role: invite.role };
 }
 
 /** My pending invites (in-app banner/card). */
 workspacesRouter.get("/invites/mine", asyncHandler(async (req, res) => {
+  if (!req.owner!.emailVerified) return res.json({ invites: [] });
   const { data } = await supabase.from("workspace_invites").select("*")
     .eq("email", req.owner!.email.toLowerCase()).eq("status", "pending")
     .order("created_at", { ascending: false });
@@ -422,5 +425,6 @@ workspacesRouter.post("/invites/:token/decline", asyncHandler(async (req, res) =
 export const invitePublicRouter = Router();
 invitePublicRouter.get("/:token", asyncHandler(async (req, res) => {
   const invite = await loadInviteByToken(req.params.token);
+  if (inviteState(invite) !== "pending") throw new AppError("This invite is no longer available.",404);
   res.json({ invite: await inviteView(invite) });
 }));

@@ -85,18 +85,18 @@ export function gateDecision(
   clean = clean.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
   const parts: string[] = [];
   for (const seg of clean.split("/")) { if (seg === "..") parts.pop(); else if (seg && seg !== ".") parts.push(seg); }
-  clean = "/" + parts.join("/");
+  clean = ("/" + parts.join("/")).toLowerCase();
   if (
     clean === "/health" ||
-    clean.startsWith("/api/auth/") ||
-    clean.startsWith("/api/monitor/") ||
+    clean === "/api/auth" || clean.startsWith("/api/auth/") ||
+    clean === "/api/monitor" || clean.startsWith("/api/monitor/") ||
     clean === "/api/system/status"
   ) return open;
 
   if (isMaintenanceActive(settings, now)) {
     return { blocked: true, status: 503, error: settings.maintenance_message, maintenance: true };
   }
-  if (!settings.quizy_enabled && clean.startsWith("/api/quiz/")) {
+  if (!settings.quizy_enabled && (clean === "/api/quiz" || clean.startsWith("/api/quiz/"))) {
     return { blocked: true, status: 503, error: "Quizy is paused right now. Please try again later." };
   }
   if (!settings.ai_enabled && method === "POST" && clean === "/api/quiz/generate") {

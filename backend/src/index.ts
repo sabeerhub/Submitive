@@ -39,11 +39,15 @@ app.use((req, res, next) => {
   next();
 });
 app.use(apiLimiter);
+app.use("/api", (_req,res,next)=>{ if(_req.path!=="/system/status") res.set("Cache-Control","no-store"); next(); });
 
 // Force HTTPS in production (behind a proxy that terminates TLS, e.g. Render/Vercel).
 app.use((req, res, next) => {
   if (process.env.NODE_ENV === "production" && req.headers["x-forwarded-proto"] !== "https") {
-    return res.redirect(`https://${req.headers.host}${req.url}`);
+    const allowed = new Set(["submitiv-backend.onrender.com","localhost"]);
+    const host = String(req.headers.host ?? "").split(":")[0].toLowerCase();
+    if (!allowed.has(host)) return res.status(400).json({ error: "Bad request." });
+    return res.redirect(`https://${host}${req.url}`);
   }
   next();
 });

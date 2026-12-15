@@ -236,7 +236,7 @@ formsRouter.get(
       .eq("slug", req.params.slug)
       .single();
 
-    if (error || !form || (form as any).workspace?.deleted_at) throw new AppError("This submission link does not exist.", 404);
+    if (error || !form || (form as any).workspace?.deleted_at || form.status === "draft" || form.status === "archived") throw new AppError("This submission link does not exist.", 404);
 
     const deadline = getDeadlineState(form);
     res.json({ form, deadline });

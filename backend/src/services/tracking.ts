@@ -48,7 +48,7 @@ export function normalizeEmail(value: string | null | undefined): string | null 
 }
 
 export function normalizeRegistrationNumber(value: string | null | undefined): string | null {
-  const v = value?.trim().toUpperCase().replace(/[\s\-/]+/g, "");
+  const v = value?.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   return v ? v : null;
 }
 

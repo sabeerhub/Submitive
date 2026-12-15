@@ -38,6 +38,11 @@ authRouter.post(
       .maybeSingle();
 
     if (existing) {
+      if (email && existing.email.toLowerCase() !== email.toLowerCase() && req.firebaseUser!.emailVerified) {
+        const { data: updated } = await supabase.from("owners").update({ email }).eq("id", existing.id)
+          .select("id, firebase_uid, email, full_name, avatar_url, created_at").maybeSingle();
+        if (updated) return res.json({ owner: updated, created: false });
+      }
       return res.json({ owner: existing, created: false });
     }
 
@@ -77,9 +82,9 @@ authRouter.post(
 async function homePath(email: string, emailVerified = false): Promise<string> {
   try {
     const { data } = await supabase.from("monitor_roles").select("role").eq("email", email.toLowerCase()).maybeSingle();
-    return landingPathForRole(resolveMonitorRole(email, emailVerified ? data?.role ?? null : null));
+    return landingPathForRole(resolveMonitorRole(email, data?.role ?? null, process.env, emailVerified));
   } catch {
-    return landingPathForRole(resolveMonitorRole(email, null));
+    return landingPathForRole(resolveMonitorRole(email, null, process.env, emailVerified));
   }
 }
 

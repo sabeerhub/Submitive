@@ -126,7 +126,7 @@ export default function PublicQuiz() {
     (async () => {
       const quiz = await loadMeta();
       if (!quiz) return;
-      const saved = localStorage.getItem(storageKey(slug));
+      const saved = sessionStorage.getItem(storageKey(slug));
       if (saved) {
         try {
           const { attempt_id, token: savedToken, registration_number } = JSON.parse(saved);
@@ -151,7 +151,7 @@ export default function PublicQuiz() {
           setPhase("writing");
           return;
         } catch {
-          localStorage.removeItem(storageKey(slug));
+          sessionStorage.removeItem(storageKey(slug));
         }
       }
       setPhase("entry");
@@ -250,7 +250,7 @@ export default function PublicQuiz() {
       setAnswers({});
       setIndex(0);
       setExpiresAt(new Date(res.expires_at).getTime());
-      localStorage.setItem(
+      sessionStorage.setItem(
         storageKey(slug),
         JSON.stringify({
           attempt_id: res.attempt_id,

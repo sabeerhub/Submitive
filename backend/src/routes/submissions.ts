@@ -8,6 +8,7 @@ import { supabase, createSignedUploadUrl, createSignedDownloadUrl, downloadFileB
 import { AppError } from "../middleware/errorHandler.js";
 import { assertFormIsOpen } from "../services/deadlineEngine.js";
 import { receiptLimiter, reviewLimiter, submissionLimiter, trackingLimiter } from "../middleware/rateLimiter.js";
+import { safeOriginalName } from "../utils/fileSafety.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
 import { isMissingTokenColumn, newSubmitterToken, submitterTokenMatches } from "../services/submitterToken.js";
 import { sendSubmissionConfirmation, sendOwnerNewSubmissionNotice } from "../services/email.js";
@@ -27,11 +28,12 @@ import {
 export const submissionsRouter = Router();
 
 /** Resolves form_id -> workspace_id and verifies the caller's ownership before any of the /manage routes below touch its data. */
-async function assertOwnerHasForm(ownerId: string, formId: string): Promise<void> {
+async function assertOwnerHasForm(ownerId: string, formId: string, adminOnly = false): Promise<void> {
   const { data: form, error } = await supabase.from("forms").select("workspace_id").eq("id", formId).maybeSingle();
   if (error) throw new AppError(error.message, 500);
   if (!form) throw new AppError("We could not find that.", 404);
-  await assertOwnerHasWorkspace(ownerId, form.workspace_id);
+  const role = await assertOwnerHasWorkspace(ownerId, form.workspace_id);
+  if (adminOnly && role === "member") throw new AppError("Only workspace owner or admin can export submissions.", 403);
 }
 
 // The "identity" step of the two-phase submitter flow only ever collects
@@ -44,7 +46,8 @@ function assertSubmitterToken(req: any, submission: any) {
   if (!submitterTokenMatches(submission?.submitter_token_hash, typeof presented === "string" ? presented : undefined))
     throw new AppError("We could not find that submission.", 404);
 }
-const DANGEROUS_EXTS = new Set(["html","htm","svg","js","mjs","exe","bat","cmd","sh","php","jsp","asp","aspx"]);
+const DANGEROUS_EXTS = new Set(["html","htm","xhtml","svg","js","mjs","exe","bat","cmd","sh","php","jsp","asp","aspx","scr","lnk","msi","ps1","vbs","hta","jar","docm","xlsm","pptm","iso","xml"]);
+const MIME_BY_EXT: Record<string,string> = {pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp",txt:"text/plain",md:"text/markdown",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",zip:"application/zip",mp3:"audio/mpeg",mp4:"video/mp4"};
 /** Public values may only target this form's fields, bounded scalar/array. */
 function cleanValues(values: Record<string, unknown>, fields: Array<{id:string}>) {
   const allowed = new Set(fields.map((f) => f.id));
@@ -122,7 +125,7 @@ submissionsRouter.post(
       );
       if (matchingField) {
         const raw = body.values[matchingField.id];
-        dedupeKey = typeof raw === "string" ? raw.trim().toLowerCase() : null;
+        dedupeKey = typeof raw === "string" ? (targetType === "matric" ? normalizeRegistrationNumber(raw) : raw.trim().toLowerCase().replace(/\s+/g, " ")) : null;
       }
     }
 
@@ -144,6 +147,8 @@ submissionsRouter.post(
     const regField = form.form_fields.find((f) => f.field_type === "matric_number");
     const emailFromField = emailField && typeof body.values[emailField.id] === "string" ? (body.values[emailField.id] as string) : undefined;
     const regFromField = regField && typeof body.values[regField.id] === "string" ? (body.values[regField.id] as string) : undefined;
+    if (body.submitter_email && emailFromField && normalizeEmail(body.submitter_email) !== normalizeEmail(emailFromField)) throw new AppError("Email does not match. Check and try again.", 422);
+    if (body.submitter_registration_number && regFromField && normalizeRegistrationNumber(body.submitter_registration_number) !== normalizeRegistrationNumber(regFromField)) throw new AppError("Registration number does not match. Check and try again.", 422);
     const submitterEmail = normalizeEmail(body.submitter_email ?? emailFromField);
     // Stored as the student wrote it (trimmed); comparison normalizes.
     const registrationNumber = (body.submitter_registration_number ?? regFromField)?.trim().toUpperCase() || null;
@@ -292,7 +297,8 @@ submissionsRouter.patch(
       if (!satisfied) throw new AppError(`Please fill in: ${field.label}.`, 422);
     }
 
-    const valueRows = Object.entries(body.values).map(([field_id, value]) => ({
+    const identityIds = new Set((form.form_fields as any[]).filter((f) => IDENTITY_FIELD_TYPES.has(f.field_type)).map((f) => f.id));
+    const valueRows = Object.entries(body.values).filter(([field_id]) => !identityIds.has(field_id)).map(([field_id, value]) => ({
       submission_id: submissionId,
       field_id,
       value_text: typeof value === "string" ? value : null,
@@ -306,11 +312,12 @@ submissionsRouter.patch(
     }
 
     const completedAt = new Date().toISOString();
-    const { error: updateErr } = await supabase
+    const { data: won, error: updateErr } = await supabase
       .from("submissions")
       .update({ status: "completed", completed_at: completedAt })
-      .eq("id", submissionId);
+      .eq("id", submissionId).neq("status", "completed").select("id").maybeSingle();
     if (updateErr) throw new AppError(updateErr.message, 500);
+    if (!won) return res.json({ submission_id: submission.id, reference_number: submission.reference_number, completed_at: submission.completed_at });
 
     if (submission.submitter_email) {
       sendSubmissionConfirmation({
@@ -538,8 +545,8 @@ submissionsRouter.post(
       p_submission_id: submissionId,
       p_field_id: body.field_id ?? null,
       p_storage_path: body.path,
-      p_original_name: body.original_name,
-      p_mime_type: stored.mimeType ?? body.mime_type ?? "application/octet-stream",
+      p_original_name: safeOriginalName(body.original_name, ext),
+      p_mime_type: MIME_BY_EXT[ext] ?? "application/octet-stream",
       p_size_bytes: stored.size,
       p_max_files: form.max_files,
     });
@@ -575,12 +582,12 @@ submissionsRouter.get(
 
     const { data: submission, error } = await supabase
       .from("submissions")
-      .select("id, reference_number, submitted_at, completed_at, submitter_email, submitter_registration_number, submitter_name, forms(title, identity_mode, workspace_id, workspace:workspaces(name))")
+      .select("id, status, reference_number, submitted_at, completed_at, submitter_email, submitter_registration_number, submitter_name, forms(title, identity_mode, workspace_id, workspace:workspaces(name))")
       .eq("id", submissionId)
       .eq("reference_number", referenceNumber)
       .single();
 
-    if (error || !submission) throw new AppError("We could not find this receipt.", 404);
+    if (error || !submission || (submission as any).status !== "completed") throw new AppError("We could not find this receipt.", 404);
     res.json({ receipt: submission });
   })
 );
@@ -752,7 +759,7 @@ submissionsRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const formId = z.string().uuid().parse(req.query.form_id);
-    await assertOwnerHasForm(req.owner!.id, formId);
+    await assertOwnerHasForm(req.owner!.id, formId, true);
     const { data: fields, error: fieldsError } = await supabase
       .from("form_fields").select("id, label, position").eq("form_id", formId)
       .order("position", { ascending: true });
@@ -788,13 +795,13 @@ submissionsRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const formId = z.string().uuid().parse(req.query.form_id);
-    await assertOwnerHasForm(req.owner!.id, formId);
+    await assertOwnerHasForm(req.owner!.id, formId, true);
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="submissions-${formId}-files.zip"`);
     const archive = archiver("zip", { zlib: { level: 9 } });
     archive.on("error", (err) => { console.error("[zip-export] archiver error:", err); res.destroy(err); });
     archive.pipe(res);
-    const PAGE = 100;
+    const PAGE = 100; const seenEntries = new Set<string>();
     for (let offset = 0; ; offset += PAGE) {
       const { data: files, error } = await supabase
         .from("submission_files")
@@ -805,8 +812,12 @@ submissionsRouter.get(
       for (const file of files ?? []) {
         try {
           const buffer = await downloadFileBuffer(file.storage_path);
-          const ref = (file as any).submission?.reference_number ?? "unknown";
-          archive.append(buffer, { name: `${ref}/${file.original_name}` });
+          const ref = String((file as any).submission?.reference_number ?? "unknown").replace(/[^A-Za-z0-9_-]/g, "");
+          const ext = file.storage_path.split(".").pop()?.toLowerCase() ?? "bin";
+          let entry = `${ref}/${safeOriginalName(file.original_name, ext)}`;
+          let n = 2; while (seenEntries.has(entry)) entry = `${ref}/${safeOriginalName(file.original_name, ext).replace(/\.[^.]+$/, `-${n++}.${ext}`)}`;
+          seenEntries.add(entry);
+          archive.append(buffer, { name: entry });
         } catch (err) {
           console.error("[zip-export] skipping unreadable file:", file.storage_path, err);
         }

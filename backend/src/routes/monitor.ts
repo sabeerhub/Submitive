@@ -49,7 +49,7 @@ function requireMonitor(minimum: MonitorRole = "support") {
         .eq("email", email.toLowerCase())
         .maybeSingle();
       tableRole = data?.role ?? null;
-      const role = resolveMonitorRole(email, req.owner?.emailVerified ? tableRole : null);
+      const role = resolveMonitorRole(email, tableRole, process.env, req.owner?.emailVerified === true);
       if (!roleAtLeast(role, minimum)) {
         return res.status(403).json({
           error: "This page is not available.",
@@ -224,7 +224,7 @@ monitorRouter.get(
         .in("kind", ["server_error", "ai_failure"])
         .order("created_at", { ascending: false })
         .limit(20);
-      if (!error) recentErrors = data ?? [];
+      if (!error) recentErrors = (data ?? []).map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email),resolved_by:maskEmail(r.resolved_by)}:r);
     } catch {
       recentErrors = null;
     }
@@ -235,7 +235,7 @@ monitorRouter.get(
         .in("kind", ["auth_failure", "rate_limit"])
         .order("created_at", { ascending: false })
         .limit(20);
-      if (!error) recentSecurity = data ?? [];
+      if (!error) recentSecurity = (data ?? []).map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email)}:r);
     } catch {
       recentSecurity = null;
     }
@@ -490,7 +490,7 @@ monitorRouter.post("/notes", requireAuth, requireMonitor("support"), asyncHandle
 
 // Users: real accounts from owners. Never returns firebase_uid or secrets.
 monitorRouter.get("/users", requireAuth, requireMonitor("support"), asyncHandler(async (req,res)=>{
-  const q=monitorSearchTerm(req.query.q);
+  const q=isSupport(req)?"":monitorSearchTerm(req.query.q);
   const today=lagosDayStart();
   const weekAgo=new Date(today.getTime()-6*24*60*60*1000);
   let query=supabase.from("owners").select("id,email,full_name,created_at,disabled_at,anonymized_at").order("created_at",{ascending:false}).limit(50);
@@ -577,7 +577,7 @@ for(const action of ["disable","enable"] as const){
 }
 monitorRouter.post("/users/:id/password-reset", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
   guardAction(req,"password_reset");
-  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  const target=await loadTarget(z.string().uuid().parse(req.params.id)); guardProtected(req,target);
   const sent=await processPasswordReset(target.email);
   const audited=await auditUser(req,"user_password_reset",{target_email:target.email,sent});
   if(!sent) throw new AppError("Reset email could not be sent right now.",503);
@@ -585,7 +585,7 @@ monitorRouter.post("/users/:id/password-reset", requireAuth, requireMonitor("adm
 }));
 monitorRouter.post("/users/:id/verify-email", requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
   guardAction(req,"verify_email");
-  const target=await loadTarget(z.string().uuid().parse(req.params.id));
+  const target=await loadTarget(z.string().uuid().parse(req.params.id)); guardProtected(req,target);
   try{ await setFirebaseEmailVerified(target.firebase_uid); }
   catch{ throw new AppError("Account service unavailable right now.",503); }
   const audited=await auditUser(req,"user_verify_email",{target_email:target.email});
@@ -683,7 +683,7 @@ async function fetchAllPaged(table:string, cols:string, col:string, ids:string[]
   return rows;
 }
 monitorRouter.get("/workspaces", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
-  const q=monitorSearchTerm(req.query.q); const today=lagosDayStart();
+  const q=isSupport(req)?"":monitorSearchTerm(req.query.q); const today=lagosDayStart();
   const [total,newToday,rows]=await Promise.all([countRows("workspaces"),countRows("workspaces","created_at",today),
     safeList("workspaces","id,name,slug,plan,storage_used_bytes,created_at,deleted_at,owner_id","created_at",q,["name","slug"])]);
   if(rows===null) return res.json({total,new_today:newToday,storage_label:null,workspaces:null});
@@ -708,7 +708,7 @@ for(const action of ["archive","restore"] as const){
   }));
 }
 monitorRouter.get("/submissions", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
-  const q=monitorSearchTerm(req.query.q); const today=lagosDayStart();
+  const q=isSupport(req)?"":monitorSearchTerm(req.query.q); const today=lagosDayStart();
   const cols="id,reference_number,submitter_name,submitter_email,submitter_registration_number,status,review_status,score,max_score,submitted_at,form_id,workspace_id";
   let rows=await safeList("submissions",cols,"submitted_at",q,["reference_number","submitter_name","submitter_email","submitter_registration_number"]);
   if(rows===null) rows=await safeList("submissions","id,reference_number,submitter_name,submitter_email,status,submitted_at,form_id,workspace_id","submitted_at",q,["reference_number","submitter_name","submitter_email"]);
@@ -727,14 +727,18 @@ monitorRouter.get("/submissions", requireAuth, requireMonitor("support"), asyncH
 for(const action of ["flag","unflag"] as const){
   monitorRouter.post(`/submissions/:id/${action}`, requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
     const id=z.string().uuid().parse(req.params.id);
-    const {error}=await supabase.from("submissions").update({status:action==="flag"?"flagged":"completed"}).eq("id",id);
+    const {data:cur}=await supabase.from("submissions").select("status").eq("id",id).maybeSingle();
+    if(!cur) throw new AppError("Submission not found.",404);
+    if(action==="flag"&&cur.status!=="completed") throw new AppError("Only completed submissions can be flagged.",409);
+    if(action==="unflag"&&cur.status!=="flagged") throw new AppError("Submission is not flagged.",409);
+    const {error}=await supabase.from("submissions").update({status:action==="flag"?"flagged":"completed"}).eq("id",id).eq("status",cur.status);
     if(error) throw new AppError("Submission could not be updated right now.",503);
     const audited=await auditMonitor(req,`submission_${action}`,{submission_id:id});
     res.json({ok:true,audited});
   }));
 }
 monitorRouter.get("/quizzes", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
-  const q=monitorSearchTerm(req.query.q); const today=lagosDayStart();
+  const q=isSupport(req)?"":monitorSearchTerm(req.query.q); const today=lagosDayStart();
   const [total,newToday,attemptsToday,rows]=await Promise.all([countRows("quizzes"),countRows("quizzes","created_at",today),
     countRows("quiz_attempts","started_at",today),
     safeList("quizzes","id,title,course_code,course_title,status,slug,workspace_id,created_at,published_at,closed_at","created_at",q,["title","course_code","course_title"])]);
@@ -744,15 +748,19 @@ monitorRouter.get("/quizzes", requireAuth, requireMonitor("support"), asyncHandl
     supabase.from("workspaces").select("id,name").in("id",rows.map(r=>r.workspace_id)).then(r=>r.error?null:Object.fromEntries(((r.data??[]) as any[]).map(w=>[w.id,w.name]))),
     ids.length?fetchAllPaged("quiz_attempts","quiz_id,score,total_marks,submitted_at","quiz_id",ids):Promise.resolve([])]);
   res.json({total,new_today:newToday,attempts_today:attemptsToday,quizzes:rows.map(r=>({
-    ...r,workspace_name:spaces?spaces[r.workspace_id]??null:null,
+    ...r,slug:isSupport(req)?null:r.slug,workspace_name:spaces?spaces[r.workspace_id]??null:null,
     attempts:attemptCounts?attemptCounts[r.id]??0:null,
     average_percent:attemptRows?averageScore(attemptRows.filter(a=>a.quiz_id===r.id&&a.submitted_at)):null}))});
 }));
 for(const action of ["close","reopen"] as const){
   monitorRouter.post(`/quizzes/:id/${action}`, requireAuth, requireMonitor("admin"), asyncHandler(async(req,res)=>{
     const id=z.string().uuid().parse(req.params.id);
-    const patch=action==="close"?{status:"closed",closed_at:new Date().toISOString()}:{status:"published",closed_at:null,published_at:new Date().toISOString()};
-    const {error}=await supabase.from("quizzes").update(patch).eq("id",id);
+    const {data:cur}=await supabase.from("quizzes").select("status,slug").eq("id",id).maybeSingle();
+    if(!cur) throw new AppError("Quiz not found.",404);
+    if(action==="close"&&cur.status!=="published") throw new AppError("Only published quizzes can be closed.",409);
+    if(action==="reopen"&&(cur.status!=="closed"||!cur.slug)) throw new AppError("Only closed published quizzes can reopen.",409);
+    const patch=action==="close"?{status:"closed",closed_at:new Date().toISOString()}:{status:"published",closed_at:null};
+    const {error}=await supabase.from("quizzes").update(patch).eq("id",id).eq("status",cur.status);
     if(error) throw new AppError("Quiz could not be updated right now.",503);
     const audited=await auditMonitor(req,`quiz_${action}`,{quiz_id:id});
     res.json({ok:true,audited});
@@ -792,7 +800,7 @@ monitorRouter.post("/alerts/test", requireAuth, requireMonitor("owner"), asyncHa
   res.json({ok:true,sent,audited});
 }));
 monitorRouter.get("/audit", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
-  const q=monitorSearchTerm(req.query.q);
+  const q=isSupport(req)?"":monitorSearchTerm(req.query.q);
   const rows=await safeList("monitor_audit","id,actor_email,action,detail,created_at","created_at",q,["actor_email","action"]);
   res.json({audit:rows===null?null:rows.map((r:any)=>isSupport(req)?{...r,actor_email:maskEmail(r.actor_email),detail:redactEmails(r.detail)}:r)});
 }));
@@ -807,12 +815,12 @@ monitorRouter.get("/audit/export", requireAuth, requireMonitor("support"), async
   }
   res.end();
 }));
-monitorRouter.get("/backup", requireAuth, requireMonitor("support"), asyncHandler(async(_req,res)=>{
+monitorRouter.get("/backup", requireAuth, requireMonitor("support"), asyncHandler(async(req,res)=>{
   const tables=["owners","workspaces","forms","submissions","quizzes","quiz_attempts","error_events","monitor_audit"];
   const counts:Record<string,number|null>={};
   await Promise.all(tables.map(async t=>{counts[t]=await countRows(t);}));
   const {data,error}=await supabase.from("backup_records").select("id,recorded_by,status,note,counts,created_at").order("created_at",{ascending:false}).limit(20);
-  res.json({counts,records:error?null:(data??[]),
+  res.json({counts,records:error?null:(data??[]).map((r:any)=>isSupport(req)?{...r,recorded_by:maskEmail(r.recorded_by)}:r),
     note:"Submitiv cannot see provider backup history from here. Record a check only after you verify it in the provider dashboard."});
 }));
 monitorRouter.post("/backup/record", requireAuth, requireMonitor("owner"), asyncHandler(async(req,res)=>{

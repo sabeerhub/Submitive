@@ -31,9 +31,10 @@ export function monitorOwnerEmails(env: NodeJS.ProcessEnv = process.env): string
 export function resolveMonitorRole(
   email: string | null | undefined,
   tableRole: unknown,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  emailVerified = false
 ): MonitorRole | null {
-  if (!email) return null;
+  if (!email || !emailVerified) return null;
   if (monitorOwnerEmails(env).includes(email.trim().toLowerCase())) return "owner";
   return isMonitorRole(tableRole) ? tableRole : null;
 }
@@ -147,7 +148,7 @@ export function healthScore(checks:{frontend:string;backend:string;database:stri
   if(errorRatePercent!==null) score-=Math.min(20, Math.round(errorRatePercent));
   return Math.max(0,Math.min(100,score));
 }
-export function csvCell(v:unknown):string{let t=String(v??"");if(/^[=+\-@\t\r]/.test(t))t=`'${t}`;return /[",\n\r]/.test(t)?`"${t.replace(/"/g,'""')}"`:t;}
+export function csvCell(v:unknown):string{let t=String(v??"");if(/^\s*[=+\-@\t\r|%]/.test(t))t=`'${t}`;return /[",\n\r]/.test(t)?`"${t.replace(/"/g,'""')}"`:t;}
 
 /** Safe search term for PostgREST ilike filters: strips filter syntax. */
 export function monitorSearchTerm(value: unknown): string {

@@ -35,7 +35,7 @@ export function recordEvent(event: {
       await supabase.from("error_events").insert({
         kind: event.kind,
         method: event.method ?? null,
-        path: event.path ? event.path.split("?")[0].slice(0, 300) : null,
+        path: event.path ? event.path.split("?")[0].replace(/\/(invites)\/[^/]+/g,"/$1/[hidden]").slice(0, 300) : null,
         status: event.status ?? null,
         message: event.message ? sanitizeMessage(event.message) : null,
         actor_email: event.actorEmail ? event.actorEmail.toLowerCase() : null,
