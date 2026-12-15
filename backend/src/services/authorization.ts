@@ -23,8 +23,10 @@ import { AppError } from "../middleware/errorHandler.js";
  */
 
 /** Throws 404 (not 403 — avoid confirming the resource exists to a non-owner) if the owner isn't a member of the workspace. */
-export async function assertOwnerHasWorkspace(ownerId: string, workspaceId: string): Promise<void> {
-  if (!(await getWorkspaceRole(ownerId, workspaceId))) throw new AppError("Not found", 404);
+export async function assertOwnerHasWorkspace(ownerId: string, workspaceId: string) {
+  const role = await getWorkspaceRole(ownerId, workspaceId);
+  if (!role) throw new AppError("Not found", 404);
+  return role;
 }
 
 /** All workspace IDs the given owner belongs to. */

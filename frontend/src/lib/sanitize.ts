@@ -16,7 +16,9 @@ export function sanitizeRichText(html: string): string {
   return DOMPurify.sanitize(html, {
     // Defence in depth on top of DOMPurify's defaults: no forms/inputs or
     // embedded style blocks in submission content, ever.
-    FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "iframe", "object", "embed"],
-    FORBID_ATTR: ["style"],
+    ALLOWED_TAGS: ["p","br","strong","b","em","i","u","s","ul","ol","li","blockquote","code","pre","h1","h2","h3","h4","a"],
+    ALLOWED_ATTR: ["href","title"],
+    FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "iframe", "object", "embed", "img"],
+    FORBID_ATTR: ["style","class","id","target"],
   });
 }

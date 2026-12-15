@@ -51,7 +51,7 @@ export type QuizQuestionInput = z.infer<typeof quizQuestionInputSchema>;
 
 /** Reg numbers ignore case, spaces, dashes and slashes (same rule as tracking). */
 export function normalizeQuizRegistration(value: string): string {
-  return value.trim().toUpperCase().replace(/[\s\-/]+/g, "");
+  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 /**

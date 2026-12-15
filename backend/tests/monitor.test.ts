@@ -21,14 +21,14 @@ import { sanitizeMessage } from "../src/services/errorEvents.js";
 describe("monitor RBAC", () => {
   it("env-configured owner email resolves to owner, case-insensitive", () => {
     const env = { MONITOR_OWNER_EMAILS: "owner@example.com" };
-    expect(resolveMonitorRole("Owner@Example.com", null, env)).toBe("owner");
-    expect(resolveMonitorRole("owner@example.com", "support", env)).toBe("owner");
+    expect(resolveMonitorRole("Owner@Example.com", null, env, true)).toBe("owner");
+    expect(resolveMonitorRole("owner@example.com", "support", env, true)).toBe("owner");
   });
 
   it("no env owner list means no default owner", () => {
     expect(resolveMonitorRole("owner@example.com", null, {})).toBeNull();
     const env = { MONITOR_OWNER_EMAILS: "boss@example.com, two@example.com" };
-    expect(resolveMonitorRole("two@example.com", null, env)).toBe("owner");
+    expect(resolveMonitorRole("two@example.com", null, env, true)).toBe("owner");
     expect(resolveMonitorRole("other@example.com", null, env)).toBeNull();
   });
 
@@ -40,8 +40,8 @@ describe("monitor RBAC", () => {
   });
 
   it("table roles resolve, strangers and bad values are denied", () => {
-    expect(resolveMonitorRole("a@example.com", "admin", {})).toBe("admin");
-    expect(resolveMonitorRole("a@example.com", "support", {})).toBe("support");
+    expect(resolveMonitorRole("a@example.com", "admin", {}, true)).toBe("admin");
+    expect(resolveMonitorRole("a@example.com", "support", {}, true)).toBe("support");
     expect(resolveMonitorRole("a@example.com", null, {})).toBeNull();
     expect(resolveMonitorRole("a@example.com", "superuser", {})).toBeNull();
     expect(resolveMonitorRole(null, "owner", {})).toBeNull();

@@ -108,6 +108,12 @@ export const quizPublicLimiter = rateLimit({
   handler: limited("Too many tries in a short time. Please wait a minute, then try again."),
 });
 
+export const inviteAccountLimiter = rateLimit({windowMs:60*60*1000,max:30,standardHeaders:true,legacyHeaders:false,
+ keyGenerator:(req)=>`invite:${req.owner?.id??req.ip}`,handler:limited("Too many invites in a short time. Please wait.")});
+export const aiAccountLimiter = rateLimit({windowMs:24*60*60*1000,max:50,standardHeaders:true,legacyHeaders:false,
+ keyGenerator:(req)=>`ai:${req.owner?.id??req.ip}`,handler:limited("Daily AI generation limit reached. Please try tomorrow.")});
+export const workspaceCreateLimiter = rateLimit({windowMs:24*60*60*1000,max:10,standardHeaders:true,legacyHeaders:false,
+ keyGenerator:(req)=>`ws:${req.owner?.id??req.ip}`,handler:limited("Too many workspaces created today. Please wait.")});
 /** AI question generation — authenticated lecturers only, each call costs
  *  real model tokens, so 10/min/IP is far above human pace. */
 export const quizAiLimiter = rateLimit({

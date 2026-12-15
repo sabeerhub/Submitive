@@ -55,6 +55,10 @@ describe("sanitizeRichText", () => {
     expect(out).toContain('href="https://example.com/paper"');
   });
 
+  it("strips overlay classes, ids and tracking images", () => {
+    const out = sanitizeRichText('<p class="fixed inset-0" id="x">hi</p><img src="https://evil.example/p.gif">');
+    expect(out).not.toContain("class="); expect(out).not.toContain("id="); expect(out).not.toContain("<img");
+  });
   it("handles plain text and empty input", () => {
     expect(sanitizeRichText("Just text, no HTML")).toBe("Just text, no HTML");
     expect(sanitizeRichText("")).toBe("");

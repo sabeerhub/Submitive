@@ -9,10 +9,10 @@
  * This preserves the visible content (the quote is not displayed as part of
  * the value in spreadsheet apps) while removing the formula interpretation.
  */
-const FORMULA_LEAD_CHARS = ["=", "+", "-", "@", "\t", "\r"];
+const FORMULA_LEAD_CHARS = ["=", "+", "-", "@", "\t", "\r", "|", "%"];
 
 export function neutralizeCsvCell(value: string): string {
-  if (value.length > 0 && FORMULA_LEAD_CHARS.includes(value[0])) {
+  if (/^\s*[=+\-@\t\r|%]/.test(value)) {
     return `'${value}`;
   }
   return value;

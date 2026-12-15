@@ -58,6 +58,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
+    // Stored email must match current Firebase email; otherwise a pre-registered
+    // claimed email + later verified email change could inherit invites/roles.
+    if (!decoded.email || decoded.email.toLowerCase() !== String(owner.email).toLowerCase()) {
+      return res.status(403).json({ error: "Your account email has changed. Log in again to continue." });
+    }
     req.owner = { id: owner.id, firebaseUid: owner.firebase_uid, email: owner.email, emailVerified: decoded.email_verified === true };
     next();
   } catch (err) {

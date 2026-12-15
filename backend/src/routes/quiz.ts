@@ -4,7 +4,7 @@ import { stringify } from "csv-stringify/sync";
 import { supabase } from "../config/supabase.js";
 import { requireAuth } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
-import { quizAiLimiter, quizPublicLimiter, publicReadLimiter } from "../middleware/rateLimiter.js";
+import { quizAiLimiter, aiAccountLimiter, quizPublicLimiter, publicReadLimiter } from "../middleware/rateLimiter.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { recordEvent } from "../services/errorEvents.js";
 import { neutralizeCsvRows } from "../utils/csvSafety.js";
@@ -123,6 +123,7 @@ quizRouter.post(
   "/generate",
   requireAuth,
   quizAiLimiter,
+  aiAccountLimiter,
   asyncHandler(async (req, res) => {
     const body = z
       .object({
@@ -638,11 +639,14 @@ quizRouter.post(
       .parse(req.body ?? {});
     const attempt = await loadAttemptWithToken(body.attempt_id, body.token);
     if (attempt.submitted_at) return res.json({ ok: true, submitted: true });
+    const { data: quizRow } = await supabase.from("quizzes").select("status").eq("id",attempt.quiz_id).maybeSingle();
+    if (quizRow?.status === "closed") throw new AppError("This quiz is closed. Your saved answers will be graded.",409);
     if (Date.now() > new Date(attempt.expires_at).getTime() + 30_000) {
       throw new AppError("Time is up for this attempt. Speak to your lecturer.", 409);
     }
+    const validIds = new Set((await loadQuestions(attempt.quiz_id)).map((q:any)=>q.id));
     const saved: Record<string, number | null> = { ...(attempt.saved_answers ?? {}) };
-    for (const a of body.answers) saved[a.question_id] = a.selected_position;
+    for (const a of body.answers) if (validIds.has(a.question_id)) saved[a.question_id] = a.selected_position;
     const { error } = await supabase
       .from("quiz_attempts")
       .update({ saved_answers: saved })
@@ -674,19 +678,14 @@ quizRouter.post(
         409
       );
     }
+    const { count: activeCount } = await supabase.from("quiz_attempts").select("id",{count:"exact",head:true})
+      .eq("quiz_id",quiz.id).is("submitted_at",null).gt("expires_at",new Date(Date.now()-30000).toISOString());
+    if ((activeCount ?? 0) > 0) throw new AppError("Answers open after every attempt time has finished.",409);
     let attempt: any = null;
     if (body.attempt_id && body.token) {
       attempt = await loadAttemptWithToken(body.attempt_id, body.token);
       if (attempt.quiz_id !== quiz.id) throw new AppError("We could not find that attempt.", 404);
-    } else {
-      const { data, error } = await supabase
-        .from("quiz_attempts")
-        .select("*")
-        .eq("quiz_id", quiz.id)
-        .eq("registration_normalized", normalizeQuizRegistration(body.registration_number))
-        .maybeSingle();
-      if (error) throw new AppError(error.message, 500);
-      attempt = data;
+      if (normalizeQuizRegistration(body.registration_number) !== attempt.registration_normalized) throw new AppError("No submitted attempt found for that registration number.",404);
     }
     if (!attempt || !attempt.submitted_at) {
       throw new AppError("No submitted attempt found for that registration number.", 404);
@@ -747,9 +746,8 @@ quizRouter.post(
     if (attempt.submitted_at) {
       return res.json({ score: Number(attempt.score), total_marks: Number(attempt.total_marks), already_submitted: true });
     }
-    // Inside time: final answers count. After time (auto-submit or a
-    // late tap): only autosaved answers grade — never lost, never changed.
-    const { score, totalMarks } = await finalizeAttempt(attempt, body.answers, body.tab_switches);
+    const { data: quizRow } = await supabase.from("quizzes").select("status").eq("id",attempt.quiz_id).maybeSingle();
+    const { score, totalMarks } = await finalizeAttempt(attempt, quizRow?.status === "closed" ? [] : body.answers, body.tab_switches);
     const { data: quiz } = await supabase.from("quizzes").select("*").eq("id", attempt.quiz_id).maybeSingle();
     res.json({
       score,

@@ -37,7 +37,7 @@ export async function createSignedUploadUrl(path: string) {
 
 /** Creates a short-lived signed URL for an owner to download/view a stored file. */
 export async function createSignedDownloadUrl(path: string, expiresInSeconds = 300) {
-  const { data, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(path, expiresInSeconds);
+  const { data, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(path, expiresInSeconds, { download: path.split("/").pop() ?? true });
   if (error) throw error;
   return data.signedUrl;
 }
