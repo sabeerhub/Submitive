@@ -337,13 +337,23 @@ export default function Landing() {
 
           {/* FAQ — Apple Support style */}
           <section id="faq" className="border-t border-stone-200 py-16 sm:py-24 scroll-mt-24">
-            <div className="max-w-3xl">
-              <h2 className="font-display text-4xl sm:text-5xl tracking-tight">Frequently asked questions</h2>
-              <p className="text-ink-600 mt-4 leading-relaxed">
-                Plain answers about submissions, deadlines, tracking, grading,
-                Quizy and team roles.
-              </p>
-              <div className="mt-10 border-b border-stone-200">
+            <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-20 items-start">
+              {/* Mobile: current live style. PC: updated two-column style. */}
+              <div className="lg:hidden">
+                <h2 className="font-display text-4xl tracking-tight">Frequently asked questions</h2>
+                <p className="text-ink-600 mt-4 leading-relaxed">
+                  Plain answers about submissions, deadlines, tracking, grading,
+                  Quizy and team roles.
+                </p>
+              </div>
+              <div className="hidden lg:block lg:sticky lg:top-24">
+                <p className="text-sm font-medium text-primary-700">FAQ</p>
+                <h2 className="font-display text-5xl tracking-tight mt-3">Questions,<br />answered plainly.</h2>
+                <p className="text-ink-600 mt-4 leading-relaxed max-w-sm">
+                  Submissions, deadlines, tracking, grading, Quizy and team roles.
+                </p>
+              </div>
+              <div className="border-b border-stone-200 lg:-mt-1">
                 {FAQS.map((faq) => (
                   <details key={faq.q} id={faq.id} className="border-t border-stone-200 group scroll-mt-28">
                     <summary className="flex items-center justify-between gap-6 min-h-[64px] py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
