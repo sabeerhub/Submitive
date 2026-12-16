@@ -169,151 +169,86 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-white text-ink-900 overflow-x-clip">
-      {/* Floating ink pill nav, inset from the edges */}
-      <header className="sticky top-3 sm:top-4 z-30 px-3 sm:px-6">
-        <div className="max-w-6xl mx-auto">
-          <div className="bg-panel-900 text-white rounded-full pl-5 pr-2 sm:pl-7 sm:pr-2.5 h-14 flex items-center gap-4 shadow-md">
-            <Link to="/" aria-label="Submitiv home" className="shrink-0 flex items-center min-h-[44px]">
-              <Wordmark dark className="text-xl" />
-            </Link>
-            <nav className="hidden md:flex items-center gap-1 mx-auto" aria-label="Main">
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className="px-3.5 min-h-[44px] flex items-center text-sm text-stone-300 hover:text-white transition-colors"
-                >
-                  {link.label}
-                </a>
-              ))}
-            </nav>
-            <div className="ml-auto md:ml-0 flex items-center gap-1.5">
-              <Link
-                to="/login"
-                className="hidden sm:flex px-3.5 min-h-[44px] items-center text-sm text-stone-300 hover:text-white transition-colors"
-              >
-                Login
-              </Link>
-              <Link
-                to="/register"
-                className="hidden sm:inline-flex items-center gap-1.5 bg-white text-ink-900 text-sm font-medium rounded-full px-5 min-h-[44px] hover:bg-stone-100 transition-colors"
-              >
-                Get started
-              </Link>
-              {/* Mobile nav icon only, inside the pill */}
-              <button
-                type="button"
-                onClick={() => setMenuOpen((open) => !open)}
-                aria-expanded={menuOpen}
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
-                className="md:hidden h-11 w-11 flex items-center justify-center rounded-full text-white hover:bg-panel-800 transition-colors"
-              >
-                {menuOpen ? <X size={22} /> : <Menu size={22} />}
-              </button>
-            </div>
-          </div>
+      {/* Approved hero: solid red field, one promise, one CTA, dashboard proof */}
+      <section className="bg-primary-600 text-white">
+        <header className="max-w-[1200px] mx-auto px-5 sm:px-8 h-[72px] flex items-center relative z-30">
+          <Link to="/" aria-label="Submitiv home" className="shrink-0 flex items-center min-h-[44px]">
+            <span className="font-display text-[28px] leading-none">Submitiv<span className="text-red-200">.</span></span>
+          </Link>
+          <nav className="hidden md:flex items-center gap-9 mx-auto" aria-label="Main">
+            {NAV_LINKS.map((link) => (
+              <a key={link.href} href={link.href} className="min-h-[44px] flex items-center text-sm text-white/90 hover:text-white transition-colors">
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <Link to="/login" className="hidden md:flex ml-auto min-h-[44px] items-center text-sm text-white/90 hover:text-white transition-colors">
+            Log in
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="md:hidden ml-auto h-11 w-11 flex items-center justify-center rounded-full text-white hover:bg-white/10 transition-colors"
+          >
+            {menuOpen ? <X size={26} /> : <Menu size={26} />}
+          </button>
           {menuOpen && (
-            <nav
-              className="md:hidden mt-2 bg-panel-900 text-white rounded-panel shadow-md px-5 py-3"
-              aria-label="Mobile"
-            >
+            <nav className="md:hidden absolute left-5 right-5 top-[68px] bg-white text-ink-900 rounded-card shadow-xl px-5 py-2" aria-label="Mobile">
               {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center min-h-[48px] text-base font-medium border-b border-panel-700"
-                >
+                <a key={link.href} href={link.href} onClick={() => setMenuOpen(false)} className="flex items-center min-h-[52px] text-base font-medium border-b border-stone-100">
                   {link.label}
                 </a>
               ))}
-              <Link
-                to="/track"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center min-h-[48px] text-base font-medium border-b border-panel-700"
-              >
-                Track submission
-              </Link>
-              <Link
-                to="/login"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center min-h-[48px] text-base font-medium"
-              >
-                Login
-              </Link>
-              <Link to="/register" onClick={() => setMenuOpen(false)} className="block pb-3 pt-1">
-                <span className="flex items-center justify-center gap-1.5 bg-white text-ink-900 text-base font-medium rounded-full px-5 min-h-[52px]">
-                  Get started free <ArrowRight size={16} />
-                </span>
+              <Link to="/login" onClick={() => setMenuOpen(false)} className="flex items-center min-h-[52px] text-base font-medium">
+                Log in
               </Link>
             </nav>
           )}
-        </div>
-      </header>
+        </header>
 
-      <main>
-        {/* Center hero on white */}
-        <section className="max-w-4xl mx-auto px-5 sm:px-8 text-center pt-16 sm:pt-24 pb-16 sm:pb-20">
-          <motion.p {...rise(reduced, 0)} className="text-sm font-medium text-primary-700">
-            Submissions and Quizy, one link
-          </motion.p>
-          <motion.h1
-            {...rise(reduced, 0.08)}
-            className="font-display text-5xl sm:text-6xl leading-[1.04] tracking-tight mt-5"
-          >
+        <div className="max-w-4xl mx-auto px-5 sm:px-8 text-center pt-14 sm:pt-20">
+          <motion.h1 {...rise(reduced, 0)} className="font-display text-[42px] leading-[1.05] whitespace-nowrap sm:whitespace-normal sm:text-7xl tracking-tight">
             Submitted on time.
             <br />
-            <span className="text-primary-600">With proof.</span>
+            <span className="italic">With proof.</span>
           </motion.h1>
-          <motion.p
-            {...rise(reduced, 0.16)}
-            className="text-ink-600 text-base sm:text-lg leading-relaxed max-w-xl mx-auto mt-6"
-          >
-            Collect assignments, project reviews, organisation documents and
-            applications by one link. Run Quizy class quizzes from your slides.
-            The server enforces the deadline, not the phone clock.
+          <motion.p {...rise(reduced, 0.1)} className="text-red-50 text-base sm:text-lg leading-relaxed max-w-xl mx-auto mt-6">
+            One link for assignments and quizzes.
+            <br />
+            The server enforces the deadline.
           </motion.p>
-          <motion.div
-            {...rise(reduced, 0.24)}
-            className="flex flex-col sm:flex-row justify-center gap-3 mt-9"
-          >
-            <Link to="/register">
-              <Button size="lg" className="w-full sm:w-auto rounded-full px-7">
-                Get started free <ArrowRight size={16} />
-              </Button>
+          <motion.div {...rise(reduced, 0.18)} className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-7 mt-8">
+            <Link to="/register" className="inline-flex items-center justify-center bg-white text-ink-900 text-base font-medium rounded-full px-8 min-h-[54px] hover:bg-stone-100 transition-colors">
+              Get started
             </Link>
-            <Link to="/track">
-              <Button variant="outline" size="lg" className="w-full sm:w-auto rounded-full px-7">
-                Track submission
-              </Button>
+            <Link to="/track" className="inline-flex items-center min-h-[44px] text-base text-white underline underline-offset-4 decoration-white/70 hover:decoration-white">
+              Track submission
             </Link>
           </motion.div>
-          <motion.p {...rise(reduced, 0.32)} className="text-sm text-ink-400 mt-6">
-            No account for submitters · No credit card · Free to start
-          </motion.p>
-        </section>
+        </div>
 
-        {/* Solid red field, three plain proof points */}
-        <section aria-label="Why Submitiv" className="bg-primary-600">
-          <div className="max-w-4xl mx-auto px-5 sm:px-8">
-            <div className="grid sm:grid-cols-3 gap-8 py-14 sm:py-16 text-white text-center sm:text-left">
-              {[
-                ["Server deadline", "Late is late. The phone clock cannot help."],
-                ["No account needed", "Submitters open the link and send. That is all."],
-                ["Proof every time", "Reference code, receipt, feedback and marks."],
-              ].map(([title, text]) => (
-                <div key={title}>
-                  <h2 className="font-display text-2xl">{title}</h2>
-                  <p className="text-sm text-red-100 leading-relaxed mt-2">{text}</p>
-                </div>
-              ))}
-            </div>
+        <motion.div {...rise(reduced, 0.26)} className="max-w-[1120px] mx-auto px-4 sm:px-8 mt-12 sm:mt-14">
+          <div className="rounded-t-[18px] sm:rounded-t-[22px] overflow-hidden shadow-[0_24px_60px_rgba(26,5,8,0.22)] bg-white">
+            <img
+              src="/dashboard-hero.svg"
+              alt="Submitiv dashboard overview with submission analytics"
+              width={2800}
+              height={1255}
+              className="block w-full h-auto"
+              fetchPriority="high"
+            />
           </div>
-        </section>
+        </motion.div>
+      </section>
 
+      <main>
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
           {/* How it works: three plain steps */}
-          <section aria-label="How Submitiv works" className="py-14 sm:py-20">
+          <section aria-label="How Submitiv works" className="py-16 sm:py-24">
+            <p className="text-center text-sm font-medium tracking-[0.22em] text-primary-600">HOW IT WORKS</p>
+            <h2 className="font-display text-4xl sm:text-5xl tracking-tight text-center mt-5 mb-14">One link. Every submission in order.</h2>
             <div className="grid sm:grid-cols-3 gap-10 sm:gap-8">
               {[
                 ["Create", "Set what to submit and the deadline. Or upload slides and approve Quizy questions."],
