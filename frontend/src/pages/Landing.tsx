@@ -230,7 +230,7 @@ export default function Landing() {
         </div>
 
         <motion.div {...rise(reduced, 0.26)} className="max-w-[1120px] mx-auto px-4 sm:px-8 mt-12 sm:mt-14">
-          <div className="rounded-t-[18px] sm:rounded-t-[22px] overflow-hidden shadow-[0_24px_60px_rgba(26,5,8,0.22)] bg-white">
+          <div className="rounded-t-[18px] sm:rounded-t-[22px] overflow-hidden shadow-none bg-white">
             <img
               src="/dashboard-hero.svg"
               alt="Submitiv dashboard overview with submission analytics"
